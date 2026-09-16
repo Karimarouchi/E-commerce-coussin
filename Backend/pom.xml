@@ -22,20 +22,6 @@
         <jjwt.version>0.12.5</jjwt.version>
     </properties>
 
-    <dependencyManagement>
-        <dependencies>
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-web</artifactId>
-            <version>10.2.12</version>
-        </dependency>
-                <dependency>
-            <groupId>org.apache.tomcat.embed</groupId>
-            <artifactId>tomcat-embed-core</artifactId>
-            <version>10.1.350</version>
-        </dependency>
-</dependencies>
-    </dependencyManagement>
     <dependencies>
         <!-- Spring Boot Starters -->
         <dependency>

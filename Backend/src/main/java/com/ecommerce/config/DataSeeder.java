@@ -30,6 +30,7 @@ public class DataSeeder implements CommandLineRunner {
         private final TvaConfigRepository tvaConfigRepository;
         private final ShippingZoneRepository shippingZoneRepository;
         private final JdbcTemplate jdbcTemplate;
+        private final CatalogSeeder catalogSeeder;
 
         @Value("${app.seed.admin-email}")
         private String adminEmail;
@@ -41,10 +42,12 @@ public class DataSeeder implements CommandLineRunner {
         @Transactional
         public void run(String... args) {
                 migrateSchema();
+                migrateFrontofficeAppearanceDefaults();
                 seedRoles();
                 seedSegments();
                 seedSuperAdmin();
                 seedTvaAndShipping();
+                catalogSeeder.seed();
         }
 
         private void migrateSchema() {
@@ -54,6 +57,40 @@ public class DataSeeder implements CommandLineRunner {
                 // Drop deprecated column if it still exists
                 jdbcTemplate.execute(
                         "ALTER TABLE products DROP COLUMN IF EXISTS visible_landing");
+        }
+
+        /**
+         * Existing frontoffice rows were seeded with the backoffice teal/orange
+         * palette. Rewrite only rows that still match those original seed values
+         * so a merchant who already picked their own colors is left alone.
+         */
+        private void migrateFrontofficeAppearanceDefaults() {
+                try {
+                        int updated = jdbcTemplate.update("""
+                                UPDATE appearance_settings
+                                   SET primary_color = '#5E1C08',
+                                       secondary_color = '#9E4228',
+                                       button_color = '#7C321C',
+                                       button_hover_color = '#5E1C08',
+                                       button_text_color = '#FFFFFF',
+                                       badge_color = '#9E4228',
+                                       font_primary = 'EB Garamond',
+                                       font_secondary = 'Manrope',
+                                       font_button = 'Manrope',
+                                       font_badge = 'Manrope',
+                                       border_radius = 4
+                                 WHERE scope = 'frontoffice'
+                                   AND (
+                                         UPPER(COALESCE(primary_color, '')) IN ('#004D40', '#9A4025')
+                                      OR font_primary IN ('Poppins', 'Playfair Display')
+                                   )
+                                """);
+                        if (updated > 0) {
+                                log.info("Apparence frontoffice migrée vers la palette Atelier.");
+                        }
+                } catch (Exception e) {
+                        log.warn("Migration apparence frontoffice ignorée: {}", e.getMessage());
+                }
         }
 
         private void seedRoles() {

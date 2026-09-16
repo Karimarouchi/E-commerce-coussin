@@ -293,8 +293,6 @@ export default function Collections() {
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto w-full">
       {/* Page header */}
       <PageHeader title="Collections">
-        <PageHeader.SecondaryBtn icon="upload">Importer</PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="add" onClick={() => navigate('/collections/nouveau')}>Nouvelle collection</PageHeader.PrimaryBtn>
       </PageHeader>
 

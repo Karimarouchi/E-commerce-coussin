@@ -14,6 +14,12 @@ import {
   getMixMatchSuggestions,
 } from '../utils/mixMatch'
 import ImageUploadZone from '../components/ui/ImageUploadZone'
+import {
+  useFoPreviewTheme,
+  FoPreviewPanel,
+  FoShopPreview,
+  FoProductCardPreview,
+} from '../components/previews/FoShopPreview'
 
 // ── Palette de couleurs françaises (79 couleurs) ─────────────────────────────
 const COLOR_MAP = {
@@ -345,6 +351,7 @@ function AjouterProduit() {
   const subCategories = parentCategories.find((p) => String(p.id) === category)?.children || []
   const selectedParentCategory = parentCategories.find((p) => String(p.id) === category) || null
   const selectedSubCategory = subCategories.find((s) => String(s.id) === subCategory) || null
+  const theme = useFoPreviewTheme()
   const selectedCategoryNom = parentCategories.find((p) => String(p.id) === category)?.nom || ''
   const filteredCollections = allCollections.filter((col) =>
     col.menuParentCategory === selectedCategoryNom ||
@@ -1104,126 +1111,49 @@ function AjouterProduit() {
           {/* ── COLONNE DROITE — Aperçu STICKY ── */}
           <div className="col-span-12 lg:col-span-4 lg:sticky lg:top-[88px] lg:self-start space-y-6">
 
-            {/* ── Aperçu Front Office ── */}
-            <div className="bg-white rounded-custom border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
-                <span className="material-symbols-outlined text-brand text-lg">storefront</span>
-                <h2 className="text-sm font-bold text-slate-700">Aperçu Front Office</h2>
-                <span className="ml-auto relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand/60 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-brand" />
-                </span>
-              </div>
-              <div className="p-4">
-                {/* Fake browser bar */}
-                <div className="rounded-lg border border-slate-200 overflow-hidden mb-3">
-                  <div className="flex items-center gap-2 px-3 py-2 bg-slate-100 border-b border-slate-200">
-                    <div className="flex gap-1">
-                      <div className="w-2 h-2 rounded-full bg-red-400" />
-                      <div className="w-2 h-2 rounded-full bg-amber-400" />
-                      <div className="w-2 h-2 rounded-full bg-green-400" />
-                    </div>
-                    <div className="flex-1 bg-white rounded px-2 py-0.5">
-                      <span className="text-[9px] text-slate-400">localhost:3001/produits</span>
-                    </div>
-                  </div>
-                  {/* Product grid — 3 cards, centre = le vrai produit */}
-                  <div className="grid grid-cols-3 gap-3 p-3 bg-white">
-                    {/* Fake left card */}
-                    <div className="opacity-30">
-                      <div className="aspect-[3/4] bg-slate-200" />
-                      <div className="h-2 bg-slate-300 rounded mt-2 w-3/4" />
-                      <div className="h-1.5 bg-slate-200 rounded mt-1 w-1/2" />
-                    </div>
-
-                    {/* Real product card — exact replica of frontoffice */}
-                    {(() => {
-                      // Resolve main image (first image of first color)
-                      let previewImg = null
-                      const colorKeys = Object.keys(colorImages)
-                      if (colorKeys.length > 0) {
-                        const firstArr = colorImages[colorKeys[0]]
-                        previewImg = Array.isArray(firstArr) ? firstArr.find(Boolean) || null : null
-                      }
-                      // Swatches from variants (unique colorSwatch values)
-                      const swatchColors = [...new Set(variants.map(v => resolveColor(v.colorSwatch)).filter(Boolean))].slice(0, 5)
-                      // Price display
-                      const displayPrice = hasPromo && promoPrice
-                        ? parseFloat(promoPrice).toLocaleString('fr-FR', { minimumFractionDigits: 2 })
-                        : salePrice
-                        ? parseFloat(salePrice).toLocaleString('fr-FR', { minimumFractionDigits: 2 })
-                        : null
-                      const discountPct = hasPromo && salePrice && promoPrice
-                        ? Math.round(((parseFloat(salePrice) - parseFloat(promoPrice)) / parseFloat(salePrice)) * 100)
-                        : null
-
-                      return (
-                        <div className="ring-2 ring-brand/50">
-                          {/* Image */}
-                          <div className="relative aspect-[3/4] overflow-hidden bg-neutral-100">
-                            {previewImg ? (
-                              <img src={previewImg} alt={name || 'produit'} className="absolute inset-0 w-full h-full object-cover" />
-                            ) : (
-                              <div className="absolute inset-0 flex items-center justify-center text-neutral-300">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                </svg>
-                              </div>
-                            )}
-                            {activeBadge && (
-                              <span className="absolute top-1.5 left-1.5 bg-black text-white text-[6px] font-bold px-1.5 py-0.5 tracking-wider">
-                                {activeBadge}
-                              </span>
-                            )}
-                            {discountPct && (
-                              <span className="absolute top-1.5 right-1.5 bg-red-600 text-white text-[6px] font-bold px-1.5 py-0.5 tracking-wider">
-                                -{discountPct}%
-                              </span>
-                            )}
-                          </div>
-                          {/* Info */}
-                          <div className="pt-2 space-y-0.5">
-                            <div className="flex justify-between items-start gap-1">
-                              <p className="text-[8px] font-bold uppercase tracking-tight leading-tight line-clamp-1 flex-1">
-                                {name || <span className="text-slate-300 font-normal italic">Nom du produit</span>}
-                              </p>
-                              <div className="text-right">
-                                {displayPrice && (
-                                  <span className="text-[8px] font-bold tracking-tight">{displayPrice} DT</span>
-                                )}
-                                {hasPromo && salePrice && (
-                                  <span className="block text-[6px] text-neutral-400 line-through">
-                                    {parseFloat(salePrice).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DT
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            {swatchColors.length > 0 && (
-                              <div className="flex gap-1 mt-1">
-                                {swatchColors.map((c, i) => (
-                                  <div key={i} className="w-2 h-2" style={{ backgroundColor: c, border: c === '#ffffff' ? '1px solid #c6c6c6' : 'none' }} />
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })()}
-
-                    {/* Fake right card */}
-                    <div className="opacity-30">
-                      <div className="aspect-[3/4] bg-slate-200" />
-                      <div className="h-2 bg-slate-300 rounded mt-2 w-3/4" />
-                      <div className="h-1.5 bg-slate-200 rounded mt-1 w-1/2" />
-                    </div>
-                  </div>
-                </div>
-                <p className="text-[10px] text-slate-400 text-center flex items-center justify-center gap-1">
+            <FoPreviewPanel
+              footer={
+                <p className="text-[10px] text-slate-400 text-center mt-3 flex items-center justify-center gap-1">
                   <span className="material-symbols-outlined text-[12px]">info</span>
                   Aperçu en temps réel — tel que vu sur le site
                 </p>
-              </div>
-            </div>
+              }
+            >
+              <FoShopPreview theme={theme} url="localhost:3001/produits">
+                <div className="p-3 max-w-[200px] mx-auto">
+                  {(() => {
+                    let previewImg = null
+                    const colorKeys = Object.keys(colorImages)
+                    if (colorKeys.length > 0) {
+                      const firstArr = colorImages[colorKeys[0]]
+                      previewImg = Array.isArray(firstArr) ? firstArr.find(Boolean) || null : null
+                    }
+                    const swatchColors = [...new Set(variants.map((v) => resolveColor(v.colorSwatch)).filter(Boolean))].slice(0, 5)
+                    const displayPrice = hasPromo && promoPrice
+                      ? `${parseFloat(promoPrice).toLocaleString('fr-TN')} DT`
+                      : salePrice
+                        ? `${parseFloat(salePrice).toLocaleString('fr-TN')} DT`
+                        : null
+                    const compare = hasPromo && salePrice
+                      ? `${parseFloat(salePrice).toLocaleString('fr-TN')} DT`
+                      : null
+                    return (
+                      <FoProductCardPreview
+                        theme={theme}
+                        name={name || 'Nom du produit'}
+                        category={selectedCategoryNom}
+                        image={previewImg}
+                        price={displayPrice}
+                        comparePrice={compare}
+                        badge={activeBadge || (hasPromo ? 'Promo' : null)}
+                        swatches={swatchColors}
+                        highlight
+                      />
+                    )
+                  })()}
+                </div>
+              </FoShopPreview>
+            </FoPreviewPanel>
           </div>
         </div>
 

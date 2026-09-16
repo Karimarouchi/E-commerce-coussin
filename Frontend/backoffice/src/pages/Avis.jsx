@@ -144,7 +144,6 @@ export default function Avis() {
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto w-full">
       {/* ── Header ── */}
       <PageHeader title="Gestion des avis">
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="filter_list" onClick={resetFilters}>Réinitialiser filtres</PageHeader.PrimaryBtn>
       </PageHeader>
 

@@ -5,6 +5,7 @@ import KpiCard from '../components/ui/KpiCard'
 import PageHeader from '../components/ui/PageHeader'
 import CustomSelect from '../components/ui/CustomSelect'
 import { bannerApi } from '../api/bannerApi'
+import { useFoPreviewData, FoShopPreview, FoHeroPreview } from '../components/previews/FoShopPreview'
 
 // ── Enums → Display helpers ─────────────────────────────────────────────────
 const positionColors = {
@@ -61,6 +62,7 @@ const periodeOptions = [
 // ── Component ──────────────────────────────────────────────────────────────────
 export default function Bannieres() {
   const navigate = useNavigate()
+  const { theme, content: homeContent } = useFoPreviewData()
 
   // Filters
   const [search, setSearch] = useState('')
@@ -168,8 +170,6 @@ export default function Bannieres() {
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto w-full">
       {/* Page Header */}
       <PageHeader title="Bannières">
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="upload">Importer</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="add" onClick={() => navigate('/bannieres/nouveau')}>
           Ajouter une bannière
         </PageHeader.PrimaryBtn>
@@ -422,63 +422,39 @@ export default function Bannieres() {
         </div>
       )}
 
-      {/* Full-screen hero preview — identical to Home.jsx */}
       {previewBanner && (
-        <div className="fixed inset-0 z-[9999] overflow-hidden">
-          {/* Background image — exactly like Home.jsx */}
-          <div className="absolute inset-0 bg-neutral-900">
-            {previewBanner.imageUrl ? (
-              <img
-                src={previewBanner.imageUrl}
-                alt={previewBanner.titre}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <span className="material-symbols-outlined text-white/20 text-[120px]">image</span>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-6" onClick={() => setPreviewBanner(null)}>
+          <div className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-500">
+                <span className="material-symbols-outlined text-[16px] text-brand">preview</span>
+                Aperçu — Hero accueil
               </div>
-            )}
-          </div>
-
-          {/* Dark gradient overlay — identical to Home.jsx */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent z-[1]" />
-
-          {/* Text content — identical layout/styles to Home.jsx */}
-          <div className="absolute inset-0 flex flex-col items-center justify-end pb-24 px-12 z-10">
-            <div className="flex flex-col items-center gap-8">
-              <h1 className="text-white text-5xl md:text-8xl font-black tracking-[-0.04em] uppercase text-center leading-none drop-shadow-lg">
-                {previewBanner.titre || 'NOUVELLE COLLECTION'}
-              </h1>
-              {previewBanner.sousTitre && (
-                <p className="text-white/80 text-lg md:text-xl font-medium text-center tracking-wide drop-shadow">
-                  {previewBanner.sousTitre}
-                </p>
-              )}
-              {previewBanner.ctaTexte && (
-                <span className="bg-white text-black px-10 py-4 font-bold tracking-[0.1em] text-[12px] uppercase cursor-default">
-                  {previewBanner.ctaTexte}
-                </span>
-              )}
+              <button
+                onClick={() => setPreviewBanner(null)}
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label="Fermer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div className="p-4 bg-[#fff8f6]">
+              <FoShopPreview theme={theme} url="localhost:3001">
+                <FoHeroPreview
+                  theme={theme}
+                  eyebrow={homeContent?.heroEyebrow}
+                  title={previewBanner.titre}
+                  subtitle={previewBanner.sousTitre}
+                  image={previewBanner.imageUrl}
+                  cta={previewBanner.ctaTexte}
+                  secondaryCta={homeContent?.heroSecondaryCtaText}
+                  note={{ title: homeContent?.heroNoteTitle, subtitle: homeContent?.heroNoteSubtitle }}
+                  badge={{ title: homeContent?.heroBadgeTitle, subtitle: homeContent?.heroBadgeSubtitle }}
+                  pill={{ title: homeContent?.heroPillTitle, text: homeContent?.heroPillText }}
+                />
+              </FoShopPreview>
             </div>
           </div>
-
-          {/* Top-left badge */}
-          <div className="absolute top-6 left-6 z-20 flex items-center gap-2 bg-black/40 backdrop-blur-sm text-white px-4 py-2 text-[11px] font-bold uppercase tracking-widest">
-            <span className="material-symbols-outlined text-[15px]">preview</span>
-            Aperçu — Home Page
-          </div>
-
-          {/* Close button */}
-          <button
-            onClick={() => setPreviewBanner(null)}
-            className="absolute top-6 right-6 z-20 w-11 h-11 flex items-center justify-center bg-black/40 backdrop-blur-sm text-white hover:bg-white hover:text-black transition-all duration-300"
-            aria-label="Fermer"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-
-          {/* Click outside to close */}
-          <div className="absolute inset-0 z-[5]" onClick={() => setPreviewBanner(null)} />
         </div>
       )}
     </div>

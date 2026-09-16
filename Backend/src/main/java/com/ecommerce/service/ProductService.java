@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -122,6 +123,19 @@ public class ProductService {
                 .stream()
                 .map(this::mapToPublicCard)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, ProductResponse> getPublicProductMapByIds(List<Long> ids) {
+        Map<Long, ProductResponse> result = new HashMap<>();
+        if (ids == null || ids.isEmpty()) return result;
+        for (Product p : productRepository.findAllById(ids)) {
+            if (p == null) continue;
+            if (!"actif".equalsIgnoreCase(p.getStatut())) continue;
+            if (!p.isVisibleSite()) continue;
+            result.put(p.getId(), mapToPublicCard(p));
+        }
+        return result;
     }
 
     // ── Get public products by category ───────────────────────────

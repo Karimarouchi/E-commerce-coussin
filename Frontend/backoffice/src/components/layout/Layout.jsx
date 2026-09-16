@@ -1,6 +1,5 @@
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
-import Header from './Header'
 
 function Layout() {
   return (
@@ -8,9 +7,9 @@ function Layout() {
       {/* Sidebar */}
       <Sidebar />
 
-      {/* Contenu principal */}
+      {/* Contenu principal — pas de barre supérieure : titre et actions
+          sont rendus par PageHeader dans chaque page. */}
       <div className="flex flex-col flex-1 min-w-0 h-screen overflow-y-auto" id="main-scroll">
-        <Header />
         <main className="flex-1">
           <Outlet />
         </main>

@@ -6,8 +6,21 @@ import { useCart } from '../context/CartContext'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
 
-const HERO_FALLBACK =
-  'https://lh3.googleusercontent.com/aida-public/AB6AXuD2I4cghkicOfMKLKnw56wrhh1wBHZk1hnWX-ZURMtN5-VQ4MdhEDYVMoXsQwulCdJ6zV_NsCq7kTL2NALEgTaZAYqcDhJHwKvm3FMdv-mLQwNVoSEscPJVmcKaozW2Ah7XHaCZjRw3CMCT-3IL0mADgXoXuHxeoxh5PFVgCAfDCqB94JRpAtBVvFpYtkt4o2MurNOHPWMKbKZu3ytSKX59-fk19Mp-Fh54zwXbV_sax4NT1ot0kWdU'
+function firstUrl(...values) {
+  for (const value of values) {
+    const url = typeof value === 'string' ? value.trim() : ''
+    if (url) return url
+  }
+  return null
+}
+
+function firstText(...values) {
+  for (const value of values) {
+    const text = String(value || '').trim()
+    if (text) return text
+  }
+  return ''
+}
 
 const ADVANTAGES = [
   {
@@ -159,14 +172,15 @@ export default function Products() {
       .catch(() => {})
   }, [])
 
-  const { parentCat, subCat, pageTitle, heroImage } = useMemo(() => {
+  const { parentCat, subCat, pageTitle, pageEyebrow, pageDescription, heroImage } = useMemo(() => {
     if (collectionSlug) {
-      const title = collectionInfo?.nom || 'Collection'
       return {
         parentCat: null,
         subCat: null,
-        pageTitle: title,
-        heroImage: collectionInfo?.bannerUrl || collectionInfo?.imageUrl || HERO_FALLBACK,
+        pageTitle: collectionInfo?.nom || 'Collection',
+        pageEyebrow: 'Collection',
+        pageDescription: firstText(collectionInfo?.description),
+        heroImage: firstUrl(collectionInfo?.bannerUrl, collectionInfo?.imageUrl),
       }
     }
 
@@ -182,8 +196,10 @@ export default function Products() {
     return {
       parentCat: parent,
       subCat: sub,
-      pageTitle: sub?.nom || parent?.nom || 'Tous nos coussins',
-      heroImage: sub?.imageUrl || parent?.imageUrl || HERO_FALLBACK,
+      pageTitle: sub?.nom || parent?.nom || 'Boutique',
+      pageEyebrow: sub && parent ? parent.nom : categorySlug ? 'Catégorie' : 'Boutique',
+      pageDescription: firstText(sub?.description, parent?.description),
+      heroImage: firstUrl(sub?.imageUrl, parent?.imageUrl),
     }
   }, [categories, categorySlug, subCategorySlug, collectionSlug, collectionInfo])
 
@@ -343,8 +359,6 @@ export default function Products() {
     toast.success('Ajouté au panier')
   }
 
-  const year = new Date().getFullYear()
-
   const resetFilters = () => {
     setSelectedColors([])
     setPriceMax(maxProductPrice)
@@ -354,44 +368,52 @@ export default function Products() {
   return (
     <main className="bg-surface text-on-surface font-body text-body-md overflow-x-hidden">
       <div className="max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop space-y-section-gap pt-10 pb-16">
-        {/* Hero — Stitch */}
-        <section className="relative h-[360px] md:h-[400px] w-full rounded-[20px] overflow-hidden group">
-          <div
-            className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
-            style={{ backgroundImage: `url(${JSON.stringify(heroImage)})` }}
-          />
-          <div className="absolute inset-0 bg-black/20" />
-          <div className="relative h-full flex flex-col justify-center px-6 md:px-12 text-white max-w-2xl space-y-6">
-            <span className="inline-block bg-secondary text-on-secondary px-4 py-1 rounded-full font-label text-label-md self-start">
-              Nouvelle collection {year}
-            </span>
-            <h1 className="font-display text-display-lg-mobile md:text-display-lg leading-tight">
-              {collectionSlug || categorySlug
-                ? pageTitle
-                : 'Trouvez le coussin parfait pour votre intérieur'}
-            </h1>
-            <p className="font-body text-body-lg text-white/90">
-              Découvrez notre sélection artisanale de coussins en lin, velours et fibres naturelles
-              pour sublimer votre quotidien.
-            </p>
-            <div className="flex flex-wrap gap-4 pt-2">
-              <button
-                type="button"
-                onClick={() =>
-                  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })
-                }
-                className="bg-primary hover:bg-primary/90 text-white px-8 py-4 rounded-xl font-bold transition-all active:scale-95 shadow-lg"
-              >
-                Découvrir la collection
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowFilterForm(true)}
-                className="bg-white/10 backdrop-blur-md border border-white/30 hover:bg-white/20 text-white px-8 py-4 rounded-xl font-bold transition-all active:scale-95"
-              >
-                Filtres
-              </button>
+        <section className="relative w-full overflow-hidden bg-surface-container-low rounded-xl">
+          <div className={`grid grid-cols-1 ${heroImage ? 'lg:grid-cols-12' : ''} gap-space-lg lg:gap-gutter items-center px-gutter-mobile lg:px-margin py-space-lg`}>
+            <div className={heroImage ? 'lg:col-span-6 flex flex-col items-start z-10' : 'flex flex-col items-start max-w-2xl'}>
+              {pageEyebrow && (
+                <div className="inline-flex items-center gap-space-xs px-space-md py-1.5 rounded-full bg-surface-container shadow-sm mb-space-md">
+                  <span className="w-2 h-2 rounded-full bg-secondary" />
+                  <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
+                    {pageEyebrow}
+                  </span>
+                </div>
+              )}
+              <h1 className="font-display-lg text-headline-lg lg:text-display-lg text-primary tracking-tight leading-[1.08] mb-space-md">
+                {pageTitle}
+              </h1>
+              {pageDescription && (
+                <p className="font-body-lg text-body-lg text-on-surface-variant max-w-xl leading-relaxed mb-space-lg">
+                  {pageDescription}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-space-md w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="w-full sm:w-auto px-space-lg py-space-sm bg-secondary text-on-secondary rounded-lg font-label-lg text-label-lg uppercase tracking-wider shadow-md hover:bg-primary-container transition-all text-center flex items-center justify-center gap-space-xs"
+                >
+                  <span>Voir les produits</span>
+                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFilterForm(true)}
+                  className="w-full sm:w-auto px-space-lg py-space-sm bg-surface-container-lowest text-on-surface rounded-lg font-label-lg text-label-lg uppercase tracking-wider shadow-sm hover:bg-surface-container transition-colors text-center"
+                >
+                  Filtres
+                </button>
+              </div>
             </div>
+            {heroImage && (
+              <div className="lg:col-span-6 relative">
+                <div className="relative rounded-xl overflow-hidden shadow-xl bg-surface-container-high aspect-[4/3] lg:aspect-[5/4]">
+                  <img alt={pageTitle} className="w-full h-full object-cover" src={heroImage} />
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

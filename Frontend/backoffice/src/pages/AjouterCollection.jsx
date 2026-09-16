@@ -8,6 +8,13 @@ import { categoryApi } from '../api/categoryApi'
 import { productApi } from '../api/productApi'
 import { uploadFileFromPc } from '../utils/uploadFile'
 import UploadProgressBar from '../components/ui/UploadProgressBar'
+import {
+  useFoPreviewTheme,
+  FoPreviewPanel,
+  FoShopPreview,
+  FoUniverseCard,
+  FoPreviewBadges,
+} from '../components/previews/FoShopPreview'
 
 // ── Reusable helpers ──────────────────────────────────────────────────────────
 
@@ -158,6 +165,12 @@ export default function AjouterCollection() {
   }, [linkedCategories, allCategories])
 
   // ── Compute same-category collections count & auto-set default priority ──
+  const theme = useFoPreviewTheme()
+  const navCategories = allCategories
+    .filter((c) => !c.parentId)
+    .sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0))
+    .map((c) => ({ id: c.id, name: c.nom, highlight: c.nom === menuParentCategory }))
+
   const sameCatCollections = menuParentCategory
     ? existingCollections.filter(c => c.menuParentCategory === menuParentCategory)
     : existingCollections
@@ -911,137 +924,34 @@ export default function AjouterCollection() {
         {/* ── Right Column (1/3) — Sticky Aperçu ───────────────────── */}
         <div className="lg:sticky lg:top-[88px] lg:self-start space-y-6">
 
-          {/* ── Aperçu Front Office (MEGA MENU PREVIEW) ─────────── */}
-          <div className="bg-white rounded-custom border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
-              <span className="material-symbols-outlined text-brand text-lg">storefront</span>
-              <h2 className="text-sm font-bold text-slate-700">Aperçu Front Office</h2>
-              <span className="ml-auto relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand/60 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-brand"></span>
-              </span>
-            </div>
-            <div className="p-4">
-              {/* Mini mega-menu replica */}
-              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
-                {/* Fake top nav bar */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-white">
-                  <span className="material-symbols-outlined text-slate-400 text-sm">search</span>
-                  <div className="flex flex-col items-center">
-                    <span className="text-[10px] font-black tracking-[0.12em] text-[#005b3d]">GMIR</span>
-                    <span className="text-[5px] tracking-[0.25em] text-[#005b3d]">JEWELRY</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-slate-400 text-[10px]">person</span>
-                    <span className="material-symbols-outlined text-slate-400 text-[10px]">shopping_bag</span>
-                  </div>
-                </div>
-
-                {/* Mega menu body */}
-                <div className="flex gap-0 bg-white" style={{ minHeight: 220 }}>
-                  {/* Col 1: Main categories */}
-                  <div className="w-[38%] py-3 pl-3 pr-2 flex flex-col gap-0.5">
-                    {(() => {
-                      const rootCats = allCategories.filter(c => !c.parentId).sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0))
-                      const selectedName = menuParentCategory?.toUpperCase() || ''
-                      return rootCats.length > 0
-                        ? rootCats.map(c => (
-                          <span key={c.id} className={`${c.nom.toUpperCase() === selectedName ? 'text-[13px] text-[#1a1a1a]' : 'text-[11px] text-slate-300'} font-black tracking-tight leading-tight`}>
-                            {c.nom.toUpperCase()}
-                          </span>
-                        ))
-                        : <span className="text-[13px] font-black tracking-tight text-slate-300 leading-tight">CATÉGORIES...</span>
-                    })()}
-                    <div className="mt-auto pt-3 flex flex-col gap-0.5">
-                      <span className="text-[6px] tracking-wider text-slate-300 uppercase">AIDE</span>
-                      <span className="text-[6px] tracking-wider text-slate-300 uppercase">MON COMPTE</span>
-                    </div>
-                  </div>
-
-                  {/* Col 2: Sub-categories + collections sorted by priority + VIEW ALL */}
-                  <div className="w-[28%] py-3 pr-1">
-                    <p className="text-[5px] tracking-[0.15em] text-slate-400 mb-1 uppercase">
-                      SEASON 2026 / {menuParentCategory ? menuParentCategory.toUpperCase() : 'CATÉGORIE'}
-                    </p>
-                    <div className="flex flex-col gap-1">
-                      {/* Sub-categories of chosen parent */}
-                      {(() => {
-                        const parentCat = allCategories.find(c => !c.parentId && c.nom === menuParentCategory)
-                        const subs = parentCat ? allCategories.filter(c => c.parentId === parentCat.id).sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0)) : []
-                        return subs.map(c => (
-                          <span key={c.id} className="text-[7px] tracking-wider uppercase text-slate-400">{c.nom.toUpperCase()}</span>
-                        ))
-                      })()}
-                      {/* All collections under same parent — sorted by priority */}
-                      {(() => {
-                        const others = existingCollections
-                          .filter(c => c.visMenu && c.menuParentCategory === menuParentCategory)
-                          .map(c => ({ ...c, _current: false }))
-                        const thisColl = visMenu && menuParentCategory ? [{ id: 'new', nom: nom || 'NOUVELLE', priorite: priorite ? parseInt(priorite, 10) : 0, _current: true }] : []
-                        const all = [...others, ...thisColl].sort((a, b) => (b.priorite || 0) - (a.priorite || 0))
-                        return all.map(c => (
-                          <span key={c.id} className={`text-[7px] tracking-wider uppercase ${c._current ? 'font-bold text-[#1a1a1a] bg-amber-50 px-1 rounded' : 'text-slate-400'}`}>
-                            {c.nom.toUpperCase()}{c._current ? ' ← nouveau' : ''}
-                          </span>
-                        ))
-                      })()}
-                      {!menuParentCategory && visMenu && (
-                        <span className="text-[7px] tracking-wider uppercase text-slate-300 italic">Sélectionnez une catégorie...</span>
-                      )}
-                    </div>
-                    <p className="text-[6px] tracking-wider text-slate-400 underline mt-3">VIEW ALL</p>
-                  </div>
-
-                  {/* Col 3: Editorial images — show 2 featured collections */}
-                  <div className="w-[34%] py-2 pr-2 grid grid-cols-2 gap-1">
-                    {(() => {
-                      const otherFeatured = existingCollections
-                        .filter(c => c.menuFeatured && c.menuParentCategory === menuParentCategory)
-                        .sort((a, b) => (b.priorite || 0) - (a.priorite || 0))
-                      const thisFeatured = menuFeatured && menuParentCategory
-                        ? [{ src: imagePreview, name: nom || 'NOUVELLE', sub: 'DÉCOUVRIR', priorite: priorite ? parseInt(priorite, 10) : 0 }]
-                        : []
-                      const allFeatured = [
-                        ...thisFeatured,
-                        ...otherFeatured.map(c => ({ src: c.imageUrl, name: c.nom, sub: 'DÉCOUVRIR', priorite: c.priorite || 0 }))
-                      ].sort((a, b) => (b.priorite || 0) - (a.priorite || 0))
-                      const previewImages = allFeatured.slice(0, 2)
-                      while (previewImages.length < 2) previewImages.push({ src: null, name: 'COLLECTION', sub: previewImages.length === 0 ? 'DÉCOUVRIR' : 'THE LOOKBOOK' })
-                      if (previewImages.length > 1) previewImages[1].sub = 'THE LOOKBOOK'
-                      return previewImages.map((img, idx) => (
-                        <div key={idx} className="relative rounded overflow-hidden bg-slate-100 aspect-[3/4]">
-                          {img.src ? (
-                            <img src={img.src} alt="" className={`w-full h-full object-cover grayscale ${idx === 0 ? 'brightness-90' : 'brightness-75'}`} style={idx === 1 ? { objectPosition: 'center 30%' } : undefined} />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <span className="material-symbols-outlined text-slate-300 text-lg">image</span>
-                            </div>
-                          )}
-                          <div className="absolute bottom-0 left-0 w-full p-1.5 bg-gradient-to-t from-black/50 to-transparent">
-                            <p className="text-[6px] font-black text-white tracking-tight uppercase leading-tight">{img.name}</p>
-                            <p className="text-[4px] text-white/80 tracking-wider">{img.sub}</p>
-                          </div>
-                        </div>
-                      ))
-                    })()}
-                  </div>
-                </div>
+          <FoPreviewPanel
+            footer={
+              <>
+                <FoPreviewBadges items={[
+                  visMenu && menuParentCategory && `Menu → ${menuParentCategory}`,
+                  menuFeatured && 'Vedette',
+                  homepagePosition && 'Accueil',
+                  visMobile && 'Mobile',
+                ]} />
+                <p className="text-[10px] text-slate-400 text-center mt-3 flex items-center justify-center gap-1">
+                  <span className="material-symbols-outlined text-xs">info</span>
+                  Aperçu en temps réel — tel que vu sur le site
+                </p>
+              </>
+            }
+          >
+            <FoShopPreview theme={theme} url="localhost:3001" categories={navCategories}>
+              <div className="p-3">
+                <FoUniverseCard
+                  theme={theme}
+                  name={nom || 'Collection'}
+                  description={description}
+                  image={imagePreview}
+                  vedette={Boolean(menuFeatured || homepagePosition)}
+                />
               </div>
-
-              {/* Visibility badges */}
-              <div className="flex flex-wrap gap-1.5 mt-3">
-                {visMenu && menuParentCategory && <span className="text-[9px] font-bold uppercase tracking-wider text-brand bg-brand/10 px-2 py-0.5 rounded-full">Menu → {menuParentCategory}</span>}
-                {menuFeatured && <span className="text-[9px] font-bold uppercase tracking-wider text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">★ En vedette</span>}
-                {homepagePosition && <span className="text-[9px] font-bold uppercase tracking-wider text-brand bg-brand/5 px-2 py-0.5 rounded-full">Homepage</span>}
-                {visMobile && <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">Mobile</span>}
-              </div>
-
-              <p className="text-[10px] text-slate-400 text-center mt-3 flex items-center justify-center gap-1">
-                <span className="material-symbols-outlined text-xs">info</span>
-                Aperçu en temps réel — tel que vu dans le menu du site
-              </p>
-            </div>
-          </div>
+            </FoShopPreview>
+          </FoPreviewPanel>
 
 
         </div>

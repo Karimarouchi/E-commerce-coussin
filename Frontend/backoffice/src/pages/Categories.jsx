@@ -6,6 +6,12 @@ import KpiCard from '../components/ui/KpiCard'
 import PageHeader from '../components/ui/PageHeader'
 import CustomSelect from '../components/ui/CustomSelect'
 import { categoryApi } from '../api/categoryApi'
+import {
+  useFoPreviewTheme,
+  FoShopPreview,
+  FoHeroPreview,
+  FoUniverseCard,
+} from '../components/previews/FoShopPreview'
 
 const statutMap = {
   'actif':     { bg: 'bg-badge/10 text-badge', label: 'ACTIF' },
@@ -41,6 +47,7 @@ export default function Categories() {
   const [filterNiveau, setFilterNiveau] = useState('Tous')
   const [expanded, setExpanded] = useState({})
   const [previewCat, setPreviewCat] = useState(null)
+  const theme = useFoPreviewTheme()
 
   // ── Map API response → UI row ──────────────────────────────────
   const mapCategory = (cat) => {
@@ -112,6 +119,11 @@ export default function Categories() {
     try {
       const updated = await categoryApi.toggleVedette(id)
       setCategories(prev => prev.map(c => (c.id === id ? mapCategory(updated) : c)))
+      toast.success(
+        updated.vedette
+          ? 'Mise en vedette : cette catégorie passe en premier sur l’accueil.'
+          : 'Vedette retirée.',
+      )
     } catch { toast.error('Erreur lors de la mise à jour.') }
   }
 
@@ -179,6 +191,7 @@ export default function Categories() {
     // Persist to backend
     try {
       await categoryApi.reorder(orderedIds)
+      toast.success('Ordre enregistré (menu + accueil).')
     } catch {
       toast.error('Erreur lors de la sauvegarde de l\'ordre.')
       fetchCategories() // rollback
@@ -248,7 +261,13 @@ export default function Categories() {
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-slate-800">{cat.nom}</span>
               {cat.vedette && (
-                <span className="material-symbols-outlined text-amber-400 text-sm">star</span>
+                <span
+                  className="material-symbols-outlined text-amber-400 text-sm"
+                  title="En vedette : prioritaire sur l’accueil"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                >
+                  star
+                </span>
               )}
               {cat.sousCategories > 0 && (
                 <span className="text-[10px] text-slate-400 font-medium">({cat.sousCategories})</span>
@@ -286,6 +305,20 @@ export default function Categories() {
       <td className="px-3 py-3">
         <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
           {/* Toggle actif */}
+          <button
+            onClick={() => toggleVedette(cat.id)}
+            title={cat.vedette
+              ? 'Retirer la vedette (priorité accueil)'
+              : 'Mettre en vedette : s’affiche en premier sur l’accueil'}
+            className={`p-1 rounded transition-colors ${cat.vedette ? 'text-amber-500 hover:bg-amber-50' : 'text-slate-400 hover:bg-amber-50 hover:text-amber-500'}`}
+          >
+            <span
+              className="material-symbols-outlined text-lg"
+              style={{ fontVariationSettings: cat.vedette ? "'FILL' 1" : "'FILL' 0" }}
+            >
+              star
+            </span>
+          </button>
           <button
             onClick={() => toggleActive(cat.id)}
             title={cat.statut === 'actif' ? 'Désactiver' : 'Activer'}
@@ -332,8 +365,6 @@ export default function Categories() {
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto w-full">
       {/* Page Header */}
       <PageHeader title="Catégories">
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="upload">Importer</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="add" onClick={() => navigate('/categories/nouveau')}>
           Ajouter Catégorie
         </PageHeader.PrimaryBtn>
@@ -373,7 +404,7 @@ export default function Categories() {
         <table className="w-full text-left">
           <thead className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider font-bold">
             <tr>
-              <th className="px-3 py-3 w-20">Position</th>
+              <th className="px-3 py-3 w-20" title="Glissez les lignes pour l’ordre du menu et de l’accueil">Position</th>
               <th className="px-3 py-3 w-16">Image</th>
               <th className="px-3 py-3">Nom / Slug</th>
               <th className="px-3 py-3">Type</th>
@@ -406,7 +437,11 @@ export default function Categories() {
 
         {/* Footer */}
         <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-400">
-          <span>{filtered.length} catégorie{filtered.length > 1 ? 's' : ''}</span>
+          <span>
+            {filtered.length} catégorie{filtered.length > 1 ? 's' : ''}
+            {' · '}
+            Glissez pour l’ordre · l’étoile = vedette (prioritaire sur l’accueil)
+          </span>
           <div className="flex items-center gap-2">
             <button className="p-1 hover:text-brand transition-colors">
               <span className="material-symbols-outlined text-sm">chevron_left</span>
@@ -418,127 +453,52 @@ export default function Categories() {
           </div>
         </div>
       </div>
-      {/* Preview Modal — Mega Menu */}
       {previewCat && (() => {
-        // Build tree: only ACTIVE parent categories sorted by ordre (live)
-        const mainCats = categories.filter(c => !c.parentId && c.statut === 'actif').sort((a, b) => a.ordre - b.ordre)
-        const getChildrenSorted = (parentId) => categories.filter(c => c.parentId === parentId && c.statut === 'actif').sort((a, b) => a.ordre - b.ordre)
-        // If the previewed category is a child, highlight its parent
-        const activePId = previewCat.parentId || previewCat.id
-        const activeSubs = getChildrenSorted(activePId)
-        const activeParent = categories.find(c => c.id === activePId)
-
-        const defaultImages = [
-          { src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAJQhRHs1LQR4UNja_x9yQVfMHehbR_t-JIfaodRdtY4gD7xGXGYbDNbH-ZCjVj1sU49UMJXNID8_gK5ixOXUkbYLuzVxLgTPbANWWA2NpnrSIENSDMeJsLgfI1QUzOlJNQUTPl2j8tVCGCDACAE7tPOyL4kvRBflemJSgA3d0NwSMzcRM1pW5KLD6S7bzKTsRzULtqXAaOuHxp-w4FuDUR8tNF8ONTrEdN6diqAnSmhNObnBhxOo-AEEcbNdaznDnWjEB7h2blfdBD', title: 'NOUVELLE COLLECTION', sub: 'EXPLORE NOW' },
-          { src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDcrZZpKULBR9lw_-0agerJ7Vlll61-gUQyag-3Ntn5s3sS3Lpeooo8T53p3a3C_fKNy_9Q_RldRM90HQ9xyxFUv1guhMdxJ28Uw-So7asGh_Xu06SPKCCzNSWHOB2TqbBi2zzrPsmEwucnLlkktTwgWC3IBsrSR1gKeeGPzf0HUQZDgs0LiMKJrA4XGCQhwYJcJv0EinPAF2xa_4Yn104m57zyiCSyPlbVdP3XD4aUCjjDKTXlOzg12fnCKHqTMg_PrC8FbHaSjY-d', title: 'SPRING SUMMER 2026', sub: 'THE LOOKBOOK' },
-        ]
-
-        const parentImg = activeParent?.img
-        const images = parentImg
-          ? [{ src: parentImg, title: (activeParent?.nom || '').toUpperCase(), sub: 'DÉCOUVRIR' }, defaultImages[1]]
-          : defaultImages
-
+        const mainCats = categories.filter((c) => !c.parentId && c.statut === 'actif').sort((a, b) => a.ordre - b.ordre)
+        const activeParent = previewCat.parentId
+          ? categories.find((c) => c.id === previewCat.parentId)
+          : previewCat
+        const navCats = mainCats.map((c) => ({
+          id: c.id,
+          name: c.nom,
+          highlight: c.id === (activeParent?.id || previewCat.id),
+        }))
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setPreviewCat(null)}>
-            <div className="bg-white rounded-2xl shadow-2xl w-[94vw] max-w-6xl h-[88vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-              {/* Modal Header — same original style */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 rounded-t-2xl">
+            <div className="bg-white rounded-2xl shadow-2xl w-[94vw] max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
                 <div className="flex items-center gap-3">
                   <span className="material-symbols-outlined text-brand">storefront</span>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-800">Aperçu Front Office — Menu</h3>
-                    <p className="text-[11px] text-slate-400">Vue en direct · L'ordre et les modifications se reflètent immédiatement</p>
+                    <h3 className="text-sm font-bold text-slate-800">Aperçu Front Office</h3>
+                    <p className="text-[11px] text-slate-400">Navbar + page catégorie du nouveau template</p>
                   </div>
                 </div>
                 <button onClick={() => setPreviewCat(null)} className="p-1.5 rounded-lg hover:bg-slate-200 transition-colors">
                   <span className="material-symbols-outlined text-slate-500">close</span>
                 </button>
               </div>
-
-              {/* Mega Menu inside the card */}
-              <div className="flex-1 flex flex-col overflow-hidden bg-white">
-                {/* Fake nav bar */}
-                <nav className="flex justify-between items-center px-8 py-4 border-b border-slate-100 shrink-0">
-                  <div className="flex items-center gap-3 flex-1">
-                    <span className="material-symbols-outlined text-[20px] text-slate-800">search</span>
-                    <span className="text-[11px] tracking-[0.15em] font-medium uppercase text-slate-400">SEARCH</span>
-                  </div>
-                  <div className="flex-1 flex justify-center">
-                    <div className="flex flex-col items-center gap-0.5">
-                      <span className="text-2xl font-black tracking-[0.15em] uppercase text-[#005b3d]">GMIR</span>
-                      <span className="text-[9px] font-medium tracking-[0.35em] uppercase text-[#005b3d]">JEWELRY</span>
+              <div className="p-4 bg-[#fff8f6]">
+                <FoShopPreview theme={theme} url={`localhost:3001/produits/${previewCat.slug || ''}`} categories={navCats}>
+                  <FoHeroPreview
+                    theme={theme}
+                    eyebrow={activeParent && activeParent.id !== previewCat.id ? activeParent.nom : 'Catégorie'}
+                    title={previewCat.nom}
+                    image={previewCat.img || activeParent?.img}
+                    cta="Voir les produits"
+                    secondaryCta="Filtres"
+                  />
+                  {previewCat.vedette && (
+                    <div className="p-3">
+                      <FoUniverseCard
+                        theme={theme}
+                        name={previewCat.nom}
+                        image={previewCat.img}
+                        vedette
+                      />
                     </div>
-                  </div>
-                  <div className="flex-1 flex justify-end items-center gap-5">
-                    <span className="material-symbols-outlined text-[20px] text-slate-800">person</span>
-                    <span className="material-symbols-outlined text-[20px] text-slate-800">shopping_bag</span>
-                    <span className="material-symbols-outlined text-[20px] text-slate-800">close</span>
-                  </div>
-                </nav>
-
-                {/* 3-column mega menu content */}
-                <div className="flex-1 flex flex-col md:flex-row gap-8 px-8 pt-8 pb-6 overflow-y-auto">
-                  {/* Column 1: Main Categories */}
-                  <div className="md:w-[28%] flex flex-col">
-                    <nav className="flex flex-col space-y-1">
-                      {mainCats.map((cat) => (
-                        <button
-                          key={cat.id}
-                          onMouseEnter={() => setPreviewCat(cat)}
-                          className={`text-left font-black text-3xl xl:text-4xl tracking-tighter transition-colors duration-300 leading-tight ${
-                            (cat.id === activePId) ? 'text-slate-900' : 'text-slate-300 hover:text-slate-900'
-                          }`}
-                        >
-                          {cat.nom.toUpperCase()}
-                        </button>
-                      ))}
-                    </nav>
-                    <div className="mt-auto pt-8 flex flex-col space-y-2 text-[11px] tracking-[0.1em] text-slate-400">
-                      <span>AIDE</span>
-                      <span>MON COMPTE</span>
-                      <span>CONNEXION</span>
-                    </div>
-                  </div>
-
-                  {/* Column 2: Sub-categories */}
-                  <div className="md:w-[22%] pt-1">
-                    <h2 className="text-[10px] tracking-[0.2em] font-medium text-slate-400 mb-6 uppercase">
-                      SEASON 2026 / {(activeParent?.nom || previewCat.nom).toUpperCase()}
-                    </h2>
-                    <nav className="flex flex-col space-y-3 text-[13px] tracking-widest uppercase">
-                      {activeSubs.length > 0 ? activeSubs.map((sub, i) => (
-                        <span
-                          key={sub.id}
-                          className={`${i === 0 ? 'text-slate-900 font-bold' : 'text-slate-500'}`}
-                        >
-                          {sub.nom}
-                        </span>
-                      )) : (
-                        <span className="text-slate-900 font-bold">TOUT VOIR</span>
-                      )}
-                      <div className="pt-6">
-                        <span className="text-[10px] tracking-[0.2em] border-b border-slate-800 pb-1 inline-block">VIEW ALL</span>
-                      </div>
-                    </nav>
-                  </div>
-
-                  {/* Column 3: Editorial Images */}
-                  <div className="md:w-[50%] grid grid-cols-2 gap-3">
-                    {images.map((img, i) => (
-                      <div key={`${activePId}-${i}`} className="relative aspect-[3/4] group overflow-hidden bg-slate-100 rounded-lg">
-                        <img
-                          className="w-full h-full object-cover grayscale brightness-90 group-hover:scale-105 transition-transform duration-700"
-                          src={img.src}
-                          alt={img.title}
-                        />
-                        <div className="absolute bottom-0 left-0 w-full p-5 bg-gradient-to-t from-black/40 to-transparent">
-                          <h3 className="text-white text-lg font-black tracking-tighter uppercase">{img.title}</h3>
-                          <p className="text-white/80 text-[10px] tracking-[0.15em] mt-1">{img.sub}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                  )}
+                </FoShopPreview>
               </div>
             </div>
           </div>

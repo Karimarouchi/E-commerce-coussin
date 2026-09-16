@@ -240,8 +240,6 @@ export default function Clients() {
         <PageHeader.SecondaryBtn icon="admin_panel_settings" onClick={() => navigate('/roles')}>
           Rôles &amp; Permissions
         </PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="upload">Importer</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="person_add" onClick={() => navigate('/clients/nouveau')}>
           Ajouter un compte
         </PageHeader.PrimaryBtn>

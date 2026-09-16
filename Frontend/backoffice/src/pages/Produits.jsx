@@ -132,8 +132,6 @@ function Produits() {
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto w-full">
       <PageHeader title="Produits">
         <PageHeader.SecondaryBtn icon="assignment_return" onClick={() => navigate('/retours')}>Retours</PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="upload">Importer</PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="add" onClick={() => navigate('/produits/nouveau')}>Ajouter Produit</PageHeader.PrimaryBtn>
       </PageHeader>
 

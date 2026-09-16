@@ -1,24 +1,53 @@
+import { useLocation, useNavigate } from 'react-router-dom'
+import { getBreadcrumbs } from '../../utils/breadcrumbs'
+
 /**
- * PageHeader — barre d'actions standard pour toutes les pages du Back Office.
- * Le titre de la page est déjà affiché dans le Header (breadcrumb),
- * donc ce composant ne rend que les boutons d'action alignés à droite.
+ * PageHeader — titre (fil d'Ariane) + barre d'actions de la page.
+ * Le Back Office n'a pas de barre de navigation supérieure : le titre
+ * de la page est rendu ici, dans le flux du contenu.
  *
  * Props:
  *   children {ReactNode} — boutons d'action alignés à droite
+ *   title    {string}    — remplace le titre déduit de l'URL
+ *   subtitle {string}    — ligne descriptive sous le titre
  */
-export default function PageHeader({ children }) {
-  if (!children) return null
+export default function PageHeader({ children, title, subtitle }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const crumbs = title ? [{ label: title, path: null }] : getBreadcrumbs(location.pathname)
+
   return (
-    <div className="flex items-center justify-end">
-      <div className="flex items-center gap-3">
-        {children}
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <nav className="flex items-center gap-2 min-w-0">
+          {crumbs.map((crumb, i) => {
+            const isLast = i === crumbs.length - 1
+            return (
+              <span key={crumb.label} className="flex items-center gap-2 min-w-0">
+                {i > 0 && <span className="text-slate-300 font-bold text-xl select-none">/</span>}
+                {crumb.path && !isLast ? (
+                  <button
+                    onClick={() => navigate(crumb.path)}
+                    className="text-xl font-bold text-slate-400 hover:text-slate-700 transition-colors font-body"
+                  >
+                    {crumb.label}
+                  </button>
+                ) : (
+                  <span className="text-xl font-bold text-slate-800 font-body truncate">{crumb.label}</span>
+                )}
+              </span>
+            )
+          })}
+        </nav>
+        {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
       </div>
+      {children && <div className="flex items-center gap-3">{children}</div>}
     </div>
   )
 }
 
 /**
- * PageHeader.SecondaryBtn — bouton secondaire standard (Importer / Exporter…)
+ * PageHeader.SecondaryBtn — bouton secondaire standard (Retour, navigation…)
  */
 PageHeader.SecondaryBtn = function SecondaryBtn({ icon, onClick, children, type = 'button', disabled }) {
   return (

@@ -2,24 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Coussin & Co — Earth & Air design system ── */
+/* ── Theme tokens — Appearance overrides these at runtime ── */
 :root {
-  --fo-brand: 154 64 37;          /* #9a4025 terracotta */
-  --fo-primary: 154 64 37;
-  --fo-primary-hover: 186 87 59;  /* #ba573b */
+  --fo-primary: 94 28 8;              /* #5e1c08 */
+  --fo-primary-container: 124 50 28;  /* #7c321c */
+  --fo-on-primary: 255 255 255;
+  --fo-secondary: 158 66 40;          /* #9e4228 */
+  --fo-badge: 158 66 40;
+  --fo-btn: 124 50 28;
+  --fo-btn-hover: 94 28 8;
   --fo-btn-text: 255 255 255;
-  --fo-font-headline: 'Playfair Display';
-  --fo-font-body: 'Montserrat';
+  --fo-font-headline: 'EB Garamond', Georgia, serif;
+  --fo-font-body: 'Manrope', system-ui, sans-serif;
+  --fo-font-button: 'Manrope', system-ui, sans-serif;
+  --fo-font-badge: 'Manrope', system-ui, sans-serif;
+  --fo-radius: 4px;
 }
 
 .fo-btn {
-  background-color: rgb(var(--fo-primary));
+  background-color: rgb(var(--fo-btn));
   color: rgb(var(--fo-btn-text));
+  font-family: var(--fo-font-button);
   transition: background-color 0.2s ease, color 0.2s ease;
-  border-radius: 0.75rem;
+  border-radius: var(--fo-radius);
 }
 .fo-btn:hover {
-  background-color: rgb(var(--fo-primary-hover));
+  background-color: rgb(var(--fo-btn-hover));
 }
 
 .soft-shadow {
@@ -63,9 +71,9 @@
 }
 
 body {
-  font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
-  background-color: #fbfbe2;
-  color: #1b1d0e;
+  font-family: var(--fo-font-body);
+  background-color: #fff8f6;
+  color: #231917;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -187,11 +195,11 @@ body {
 
 .categories-heading h2 {
   margin: 0;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--fo-font-headline);
   font-size: clamp(32px, 3vw, 44px);
   font-weight: 600;
   line-height: 1.1;
-  color: #9a4025;
+  color: rgb(var(--fo-primary));
 }
 
 .title-decoration {
@@ -200,7 +208,7 @@ body {
   height: 4px;
   margin-top: 14px;
   border-radius: 999px;
-  background: #ffb5a0;
+  background: rgb(var(--fo-primary) / 0.35);
 }
 
 .view-all {
@@ -208,9 +216,9 @@ body {
   align-items: center;
   gap: 12px;
   flex-shrink: 0;
-  font-family: 'Montserrat', system-ui, sans-serif;
+  font-family: var(--fo-font-body);
   font-size: 16px;
-  color: #9a4025;
+  color: rgb(var(--fo-primary));
   text-decoration: none;
   transition: transform 250ms ease;
 }
@@ -256,7 +264,7 @@ body {
   min-height: 0;
   align-self: start;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--fo-radius);
   background: #e8e1d6;
   isolation: isolate;
   text-decoration: none;
@@ -309,7 +317,7 @@ body {
 
 .category-card__title {
   margin: 0;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--fo-font-headline);
   font-size: clamp(23px, 2vw, 29px);
   font-weight: 600;
   line-height: 1.15;
@@ -325,7 +333,7 @@ body {
   max-width: 520px;
   margin: 8px 0 0;
   overflow: hidden;
-  font-family: 'Montserrat', system-ui, sans-serif;
+  font-family: var(--fo-font-body);
   font-size: 14px;
   line-height: 1.55;
   color: rgba(255, 255, 255, 0.88);
@@ -342,7 +350,7 @@ body {
 }
 
 .category-card:focus-visible {
-  outline: 3px solid #9a4025;
+  outline: 3px solid rgb(var(--fo-primary));
   outline-offset: 4px;
 }
 
@@ -462,6 +470,16 @@ body {
 @keyframes heroContentReveal {
   0%   { opacity: 0; transform: translateY(36px); }
   100% { opacity: 1; transform: translateY(0); }
+}
+
+[data-fo-animations="off"] .hero-fade,
+[data-fo-animations="off"] .hero-slide-next,
+[data-fo-animations="off"] .hero-slide-prev,
+[data-fo-animations="off"] .hero-zoom,
+[data-fo-animations="off"] .hero-ken-burns,
+[data-fo-animations="off"] .hero-blur,
+[data-fo-animations="off"] .hero-content-reveal {
+  animation: none !important;
 }
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }

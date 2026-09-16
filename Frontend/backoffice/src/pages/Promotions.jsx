@@ -485,7 +485,6 @@ export default function Promotions() {
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto w-full">
       {/* ── Header ── */}
       <PageHeader title="Coupons & Remises">
-        <PageHeader.SecondaryBtn icon="download">Exporter</PageHeader.SecondaryBtn>
         <PageHeader.PrimaryBtn icon="add" onClick={openCreate}>Ajouter un coupon</PageHeader.PrimaryBtn>
       </PageHeader>
 

@@ -20,10 +20,10 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     @Query("SELECT c FROM Category c WHERE c.statut = 'actif' AND c.visMenu = true ORDER BY c.menuPosition ASC, c.displayOrder ASC")
     List<Category> findMenuCategories();
 
-    @Query("SELECT c FROM Category c WHERE c.statut = 'actif' AND c.visHomepage = true ORDER BY c.displayOrder ASC")
+    @Query("SELECT c FROM Category c WHERE c.statut = 'actif' AND c.visHomepage = true ORDER BY c.vedette DESC, c.menuPosition ASC, c.displayOrder ASC")
     List<Category> findHomepageCategories();
 
-    @Query("SELECT c FROM Category c WHERE c.statut = 'actif' AND c.visFooter = true ORDER BY c.displayOrder ASC")
+    @Query("SELECT c FROM Category c WHERE c.statut = 'actif' AND c.visFooter = true ORDER BY c.menuPosition ASC, c.displayOrder ASC")
     List<Category> findFooterCategories();
 
     long countByParentId(Long parentId);

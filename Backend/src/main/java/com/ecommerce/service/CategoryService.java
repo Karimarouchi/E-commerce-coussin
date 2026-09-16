@@ -241,6 +241,7 @@ public class CategoryService {
         for (int i = 0; i < orderedIds.size(); i++) {
             Category cat = findOrThrow(orderedIds.get(i));
             cat.setMenuPosition(i + 1);
+            cat.setDisplayOrder(i + 1);
             categoryRepository.save(cat);
         }
     }

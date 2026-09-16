@@ -5,6 +5,7 @@ import CustomSelect from '../components/ui/CustomSelect'
 import PageHeader from '../components/ui/PageHeader'
 import { bannerApi } from '../api/bannerApi'
 import ImageUploadZone from '../components/ui/ImageUploadZone'
+import { useFoPreviewData, FoShopPreview, FoHeroPreview } from '../components/previews/FoShopPreview'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 const Label = ({ children }) => <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">{children}</label>
@@ -65,6 +66,7 @@ export default function AjouterBanniere() {
   const navigate = useNavigate()
   const { id } = useParams()
   const isEditing = Boolean(id)
+  const { theme, content: homeContent } = useFoPreviewData()
 
   // ─ Content
   const [desktopImage, setDesktopImage] = useState('')
@@ -517,27 +519,24 @@ export default function AjouterBanniere() {
               </div>
             </div>
             <div className="p-4">
-              <div className={`mx-auto border-2 border-slate-100 rounded-lg overflow-hidden transition-all ${previewDevice === 'desktop' ? 'w-full aspect-[16/5]' : 'w-44 aspect-[9/16] mx-auto'}`}>
-                <div className="w-full h-full bg-gradient-to-br from-brand/10 to-brand/5 flex flex-col items-center justify-center p-4 text-center relative">
-                  {desktopImage && (desktopImage.startsWith('data:') || desktopImage.startsWith('http')) && (
-                    <img src={desktopImage} alt="preview" className="absolute inset-0 w-full h-full object-cover" />
-                  )}
-                  <div className="relative z-10 flex flex-col items-center text-center">
-                    <p className={`font-bold text-white drop-shadow-lg ${previewDevice === 'mobile' ? 'text-xs' : 'text-sm'} ${alignement === 'left' ? 'self-start text-left' : alignement === 'right' ? 'self-end text-right' : ''}`}>
-                      {titre || 'Titre de la bannière'}
-                    </p>
-                    <p className={`text-white/80 drop-shadow mt-0.5 ${previewDevice === 'mobile' ? 'text-[9px]' : 'text-[11px]'} ${alignement === 'left' ? 'self-start text-left' : alignement === 'right' ? 'self-end text-right' : ''}`}>
-                      {sousTitre || 'Sous-titre de la bannière'}
-                    </p>
-                    <button type="button" className={`mt-2 bg-white text-slate-900 font-bold rounded shadow-sm ${previewDevice === 'mobile' ? 'text-[8px] px-2 py-1' : 'text-[10px] px-3 py-1.5'}`}>
-                      {ctaTexte || 'Bouton CTA'}
-                    </button>
-                  </div>
-                </div>
+              <div className={previewDevice === 'mobile' ? 'w-44 mx-auto' : 'w-full'}>
+                <FoShopPreview theme={theme} url="localhost:3001">
+                  <FoHeroPreview
+                    theme={theme}
+                    eyebrow={homeContent?.heroEyebrow}
+                    title={titre}
+                    subtitle={sousTitre}
+                    image={desktopImage && (desktopImage.startsWith('data:') || desktopImage.startsWith('http')) ? desktopImage : null}
+                    cta={ctaTexte}
+                    secondaryCta={homeContent?.heroSecondaryCtaText}
+                    note={{ title: homeContent?.heroNoteTitle, subtitle: homeContent?.heroNoteSubtitle }}
+                    badge={{ title: homeContent?.heroBadgeTitle, subtitle: homeContent?.heroBadgeSubtitle }}
+                    pill={{ title: homeContent?.heroPillTitle, text: homeContent?.heroPillText }}
+                  />
+                </FoShopPreview>
               </div>
-              {/* Preview info */}
               <div className="mt-3 flex items-center justify-between text-[10px] text-slate-400">
-                <span>{previewDevice === 'desktop' ? '1920×600px' : '800×800px'}</span>
+                <span>{previewDevice === 'desktop' ? 'Hero accueil — split' : 'Vue mobile'}</span>
                 <span className="flex items-center gap-1">
                   <span className="material-symbols-outlined text-[12px]">animation</span>
                   {animation}

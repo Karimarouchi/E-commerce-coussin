@@ -88,7 +88,6 @@ export default function HistoriqueRemboursements() {
         <PageHeader.SecondaryBtn icon="arrow_back" onClick={() => navigate('/retours')}>
           Retour aux demandes
         </PageHeader.SecondaryBtn>
-        <PageHeader.SecondaryBtn icon="download">Exporter CSV</PageHeader.SecondaryBtn>
       </PageHeader>
 
       {/* KPI Cards */}

@@ -15,9 +15,83 @@ const DEFAULTS = {
   whatsapp: '',
   phone: '',
   email: '',
+  primaryColor: '',
+  secondaryColor: '',
+  buttonColor: '',
+  buttonHoverColor: '',
+  buttonTextColor: '',
+  badgeColor: '',
+  fontPrimary: '',
+  fontSecondary: '',
+  fontButton: '',
+  fontBadge: '',
+  borderRadius: 4,
+  animations: true,
+  logoScale: 100,
+  logoAlign: 'left',
+}
+
+function sameHex(value, expected) {
+  return String(value || '').trim().toUpperCase() === expected
+}
+
+function sanitizeFoAppearance(data) {
+  const next = { ...data }
+  const leaked = sameHex(next.primaryColor, '#004D40') || sameHex(next.buttonColor, '#004D40')
+  if (!leaked) return next
+  next.primaryColor = '#5E1C08'
+  next.secondaryColor = '#9E4228'
+  next.buttonColor = '#7C321C'
+  next.buttonHoverColor = '#5E1C08'
+  next.buttonTextColor = '#FFFFFF'
+  next.badgeColor = '#9E4228'
+  if (!next.fontPrimary || ['Public Sans', 'Playfair Display'].includes(next.fontPrimary)) {
+    next.fontPrimary = 'EB Garamond'
+  }
+  if (!next.fontSecondary || ['Public Sans', 'Montserrat', 'Poppins'].includes(next.fontSecondary)) {
+    next.fontSecondary = 'Manrope'
+  }
+  if (!next.fontButton || next.fontButton === 'Public Sans') next.fontButton = 'Manrope'
+  if (!next.fontBadge || next.fontBadge === 'Public Sans') next.fontBadge = 'Manrope'
+  if (Number(next.borderRadius) === 12) next.borderRadius = 4
+  return next
 }
 
 const AppearanceContext = createContext({ ...DEFAULTS, loaded: false })
+
+const GOOGLE_FONTS = new Set([
+  'Public Sans',
+  'Inter',
+  'Poppins',
+  'Montserrat',
+  'DM Sans',
+  'Space Grotesk',
+  'Outfit',
+  'Plus Jakarta Sans',
+  'Playfair Display',
+  'EB Garamond',
+  'Manrope',
+])
+
+function hexToRgb(hex) {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return null
+  const h = hex.replace('#', '')
+  return `${parseInt(h.slice(0, 2), 16)} ${parseInt(h.slice(2, 4), 16)} ${parseInt(h.slice(4, 6), 16)}`
+}
+
+function darkenHex(hex, factor = 0.18) {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return hex
+  const h = hex.replace('#', '')
+  const n = (i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - factor))
+  const toHex = (v) => v.toString(16).padStart(2, '0')
+  return `#${toHex(n(0))}${toHex(n(2))}${toHex(n(4))}`
+}
+
+function setRgbVar(name, hex) {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return
+  document.documentElement.style.setProperty(name, rgb)
+}
 
 function applyFavicon(href) {
   if (!href) return
@@ -43,16 +117,69 @@ function applyFavicon(href) {
   apple.href = href
 }
 
-function applyFoAppearance(data) {
+function loadGoogleFonts(fontNames) {
+  const unique = [...new Set(fontNames.filter((f) => f && GOOGLE_FONTS.has(f)))]
+  if (!unique.length) return
+  let link = document.getElementById('fo-google-fonts')
+  if (!link) {
+    link = document.createElement('link')
+    link.id = 'fo-google-fonts'
+    link.rel = 'stylesheet'
+    document.head.appendChild(link)
+  }
+  const families = unique
+    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:ital,wght@0,400;0,500;0,600;0,700;1,600`)
+    .join('&')
+  link.href = `https://fonts.googleapis.com/css2?${families}&display=swap`
+}
+
+export function applyFoTheme(data) {
+  if (!data) return
+
+  const primary = data.primaryColor || '#5E1C08'
+  const secondary = data.secondaryColor || '#9E4228'
+  const button = data.buttonColor || '#7C321C'
+  const buttonHover = data.buttonHoverColor || darkenHex(button)
+  const buttonText = data.buttonTextColor || '#FFFFFF'
+  const badge = data.badgeColor || data.secondaryColor || '#9E4228'
+  const primaryContainer = data.buttonColor || '#7C321C'
+
+  setRgbVar('--fo-primary', primary)
+  setRgbVar('--fo-primary-container', primaryContainer)
+  setRgbVar('--fo-on-primary', buttonText)
+  setRgbVar('--fo-secondary', secondary)
+  setRgbVar('--fo-badge', badge)
+  setRgbVar('--fo-btn', button)
+  setRgbVar('--fo-btn-hover', buttonHover)
+  setRgbVar('--fo-btn-text', buttonText)
+
+  const headline = data.fontPrimary || 'EB Garamond'
+  const body = data.fontSecondary || data.fontPrimary || 'Manrope'
+  const buttonFont = data.fontButton || body
+  const badgeFont = data.fontBadge || body
+
+  document.documentElement.style.setProperty('--fo-font-headline', `'${headline}', Georgia, serif`)
+  document.documentElement.style.setProperty('--fo-font-body', `'${body}', system-ui, sans-serif`)
+  document.documentElement.style.setProperty('--fo-font-button', `'${buttonFont}', system-ui, sans-serif`)
+  document.documentElement.style.setProperty('--fo-font-badge', `'${badgeFont}', system-ui, sans-serif`)
+
+  const radius = data.borderRadius ?? 4
+  document.documentElement.style.setProperty('--fo-radius', `${radius}px`)
+
+  if (data.animations === false) {
+    document.documentElement.setAttribute('data-fo-animations', 'off')
+  } else {
+    document.documentElement.removeAttribute('data-fo-animations')
+  }
+
+  loadGoogleFonts([headline, body, buttonFont, badgeFont])
   applyFavicon(data.favicon)
 
-  // Page title from brand name
   if (data.brandName) {
     document.title = data.brandName + (data.slogan ? ` — ${data.slogan}` : '')
   }
 }
 
-// Fields shared between scopes — backoffice values are used as fallback when frontoffice is empty
 const SHARED_FIELDS = ['brandName', 'slogan', 'instagram', 'facebook', 'linkedin', 'whatsapp', 'phone', 'email', 'domain']
 
 export function AppearanceProvider({ children }) {
@@ -60,19 +187,18 @@ export function AppearanceProvider({ children }) {
 
   useEffect(() => {
     Promise.all([
-      fetch(`${BASE_URL}/public/appearance/frontoffice`).then(r => r.ok ? r.json() : null).catch(() => null),
-      fetch(`${BASE_URL}/public/appearance/backoffice`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`${BASE_URL}/public/appearance/frontoffice`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(`${BASE_URL}/public/appearance/backoffice`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]).then(([fo, bo]) => {
-      const merged = { ...DEFAULTS, ...(fo || {}) }
-      // Fall back to backoffice values for shared fields if frontoffice has them empty
+      const merged = sanitizeFoAppearance({ ...DEFAULTS, ...(fo || {}) })
       if (bo) {
         for (const field of SHARED_FIELDS) {
           if (!merged[field] && bo[field]) merged[field] = bo[field]
         }
       }
       merged.loaded = true
+      applyFoTheme(merged)
       setAppearance(merged)
-      applyFoAppearance(merged)
     })
   }, [])
 

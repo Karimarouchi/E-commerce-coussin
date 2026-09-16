@@ -19,6 +19,9 @@ public class AppearanceService {
     public AppearanceResponse getByScope(String scope) {
         AppearanceSettings entity = repository.findByScope(scope)
                 .orElseGet(() -> createDefault(scope));
+        if ("frontoffice".equals(scope) && healLeakedBoTheme(entity)) {
+            entity = repository.save(entity);
+        }
         return mapToResponse(entity);
     }
 
@@ -112,6 +115,10 @@ public class AppearanceService {
         if (request.getWhatsapp() != null)
             entity.setWhatsapp(request.getWhatsapp());
 
+        if ("frontoffice".equals(scope) && healLeakedBoTheme(entity)) {
+            // logos must not stamp Back Office teal / Public Sans onto the shop
+        }
+
         return mapToResponse(repository.save(entity));
     }
 
@@ -124,25 +131,73 @@ public class AppearanceService {
     }
 
     // ── Helpers ────────────────────────────────────────────────────────
+    private static boolean sameHex(String value, String expected) {
+        return value != null && expected.equalsIgnoreCase(value.trim());
+    }
+
+    /**
+     * Saving Front Office logos used to send the Back Office form defaults
+     * (teal #004D40, Public Sans / Playfair). Restore the shop theme in that case.
+     */
+    private boolean healLeakedBoTheme(AppearanceSettings entity) {
+        boolean leaked = sameHex(entity.getPrimaryColor(), "#004D40")
+                || sameHex(entity.getButtonColor(), "#004D40");
+        if (!leaked) return false;
+
+        entity.setPrimaryColor("#5E1C08");
+        entity.setSecondaryColor("#9E4228");
+        entity.setButtonColor("#7C321C");
+        entity.setButtonHoverColor("#5E1C08");
+        entity.setButtonTextColor("#FFFFFF");
+        entity.setBadgeColor("#9E4228");
+
+        String primaryFont = entity.getFontPrimary();
+        if (primaryFont == null || "Public Sans".equalsIgnoreCase(primaryFont)
+                || "Playfair Display".equalsIgnoreCase(primaryFont)) {
+            entity.setFontPrimary("EB Garamond");
+        }
+        String secondaryFont = entity.getFontSecondary();
+        if (secondaryFont == null || "Public Sans".equalsIgnoreCase(secondaryFont)
+                || "Montserrat".equalsIgnoreCase(secondaryFont)
+                || "Poppins".equalsIgnoreCase(secondaryFont)) {
+            entity.setFontSecondary("Manrope");
+        }
+        String buttonFont = entity.getFontButton();
+        if (buttonFont == null || "Public Sans".equalsIgnoreCase(buttonFont)) {
+            entity.setFontButton("Manrope");
+        }
+        String badgeFont = entity.getFontBadge();
+        if (badgeFont == null || "Public Sans".equalsIgnoreCase(badgeFont)) {
+            entity.setFontBadge("Manrope");
+        }
+        if (entity.getBorderRadius() == 12) {
+            entity.setBorderRadius(4);
+        }
+        return true;
+    }
+
     private AppearanceSettings createDefault(String scope) {
+        boolean frontoffice = "frontoffice".equals(scope);
         AppearanceSettings settings = AppearanceSettings.builder()
                 .scope(scope)
-                .primaryColor("#004D40")
-                .secondaryColor("#EC5B13")
-                .buttonColor("#004D40")
+                .primaryColor(frontoffice ? "#5E1C08" : "#004D40")
+                .secondaryColor(frontoffice ? "#9E4228" : "#EC5B13")
+                .buttonColor(frontoffice ? "#7C321C" : "#004D40")
+                .buttonHoverColor(frontoffice ? "#5E1C08" : null)
+                .buttonTextColor(frontoffice ? "#FFFFFF" : null)
                 .sidebarColor("#004D40")
-                .badgeColor("#EC5B13")
-                .fontPrimary(scope.equals("backoffice") ? "Public Sans" : "Poppins")
-                .fontSecondary("Poppins")
+                .badgeColor(frontoffice ? "#9E4228" : "#EC5B13")
+                .fontPrimary(frontoffice ? "EB Garamond" : "Public Sans")
+                .fontSecondary(frontoffice ? "Manrope" : "Poppins")
                 .fontSidebar("Public Sans")
-                .fontButton("Public Sans")
-                .fontBadge("Public Sans")
+                .fontButton(frontoffice ? "Manrope" : "Public Sans")
+                .fontBadge(frontoffice ? "Manrope" : "Public Sans")
                 .sidebarStyle("Étendu")
                 .showIcons(true)
                 .showLogo(true)
                 .logoScale(100)
                 .logoAlign("left")
-                .borderRadius(12)
+                .borderRadius(frontoffice ? 4 : 12)
                 .darkMode(false)
                 .animations(true)
                 .build();

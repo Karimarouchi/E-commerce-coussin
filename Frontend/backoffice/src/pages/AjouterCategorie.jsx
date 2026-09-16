@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import CustomSelect from '../components/ui/CustomSelect'
@@ -6,6 +6,14 @@ import PageHeader from '../components/ui/PageHeader'
 import { categoryApi } from '../api/categoryApi'
 import { uploadFileFromPc } from '../utils/uploadFile'
 import UploadProgressBar from '../components/ui/UploadProgressBar'
+import {
+  useFoPreviewTheme,
+  FoPreviewPanel,
+  FoShopPreview,
+  FoHeroPreview,
+  FoUniverseCard,
+  FoPreviewBadges,
+} from '../components/previews/FoShopPreview'
 
 // ── Reusable helpers ──────────────────────────────────────────────────────────
 function Toggle({ checked, onChange }) {
@@ -78,6 +86,17 @@ export default function AjouterCategorie() {
 
   // Find selected parent data
   const selectedParent = parent ? allCats.find(c => String(c.id) === parent) : null
+  const theme = useFoPreviewTheme()
+  const navCategories = useMemo(() => {
+    const rootCats = allCats.filter((c) => !c.parentId).sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0))
+    if (type === 'Principale') {
+      const items = [...rootCats]
+      const insertIdx = Math.min(Math.max(menuPosition - 1, 0), items.length)
+      items.splice(insertIdx, 0, { id: 'new', nom: nom || 'Catégorie', highlight: true })
+      return items.map((c) => ({ id: c.id, name: c.nom, highlight: Boolean(c.highlight) }))
+    }
+    return rootCats.map((c) => ({ id: c.id, name: c.nom, highlight: c.id === selectedParent?.id }))
+  }, [allCats, type, menuPosition, nom, selectedParent?.id])
   const parentSlug = selectedParent?.slug || ''
 
   // Auto-compute default menu position based on type
@@ -87,8 +106,8 @@ export default function AjouterCategorie() {
   const maxPosition = existingCount + 1
 
   // Auto-generate meta SEO
-  const metaTitle = nom ? `${nom} — GMIR Jewelry` : ''
-  const metaDesc = nom ? (description || `Découvrez notre sélection ${nom} chez GMIR Jewelry. Livraison rapide et retours gratuits.`) : ''
+  const metaTitle = nom ? `${nom} — ${theme.brandName || 'Boutique'}` : ''
+  const metaDesc = nom ? (description || `Découvrez notre sélection ${nom}. Livraison soignée et retours 14 jours.`) : ''
 
   // Auto-generate slug from nom + parent prefix
   const generateSlugPart = (val) => {
@@ -539,155 +558,44 @@ export default function AjouterCategorie() {
         {/* ── Right Column (1/3) — Sticky Aperçu ───────────────────── */}
         <div className="lg:sticky lg:top-[88px] lg:self-start space-y-6">
 
-          {/* ── Aperçu Front Office (MEGA MENU PREVIEW) ─────────── */}
-          <div className="bg-white rounded-custom border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
-              <span className="material-symbols-outlined text-brand text-lg">storefront</span>
-              <h2 className="text-sm font-bold text-slate-700">Aperçu Front Office</h2>
-              <span className="ml-auto relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand/60 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-brand"></span>
-              </span>
-            </div>
-            <div className="p-4">
-              {/* Mini mega-menu replica */}
-              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
-                {/* Fake top nav bar */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-white">
-                  <span className="material-symbols-outlined text-slate-400 text-sm">search</span>
-                  <div className="flex flex-col items-center">
-                    <span className="text-[10px] font-black tracking-[0.12em] text-[#005b3d]">GMIR</span>
-                    <span className="text-[5px] tracking-[0.25em] text-[#005b3d]">JEWELRY</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-slate-400 text-[10px]">person</span>
-                    <span className="material-symbols-outlined text-slate-400 text-[10px]">shopping_bag</span>
-                  </div>
+          <FoPreviewPanel
+            footer={
+              <>
+                <FoPreviewBadges items={[
+                  visMenu && `Menu #${menuPosition}`,
+                  visHomepage && 'Vedette accueil',
+                ]} />
+                <p className="text-[10px] text-slate-400 text-center mt-3 flex items-center justify-center gap-1">
+                  <span className="material-symbols-outlined text-xs">info</span>
+                  Aperçu en temps réel — tel que vu sur le site
+                </p>
+              </>
+            }
+          >
+            <FoShopPreview theme={theme} url="localhost:3001/produits" categories={navCategories}>
+              {visHomepage ? (
+                <div className="p-3">
+                  <FoUniverseCard
+                    theme={theme}
+                    name={nom || 'Catégorie'}
+                    description={description}
+                    image={imagePreview}
+                    vedette
+                  />
                 </div>
-
-                {/* Mega menu body */}
-                <div className="flex gap-0 bg-white" style={{ minHeight: 220 }}>
-                  {/* Col 1: Main categories */}
-                  <div className="w-[38%] py-3 pl-3 pr-2 flex flex-col gap-0.5">
-                    {(() => {
-                      // Real root categories from DB, sorted by menuPosition
-                      const rootCats = allCats.filter(c => !c.parentId).sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0))
-                      
-                      if (type === 'Principale') {
-                        // Show existing roots + the new one being created (highlighted)
-                        const existingNames = rootCats.map(c => c.nom.toUpperCase())
-                        const newName = (nom || 'CATÉGORIE').toUpperCase()
-                        // Insert new category at the chosen menuPosition
-                        const items = [...rootCats]
-                        const insertIdx = Math.min(menuPosition - 1, items.length)
-                        const newEntry = { id: 'new', nom: newName, isNew: true }
-                        items.splice(insertIdx, 0, newEntry)
-                        
-                        return items.map((c, i) => (
-                          <span key={c.id} className={`text-[${c.isNew ? '13' : '11'}px] font-black tracking-tight leading-tight ${c.isNew ? 'text-[#1a1a1a]' : 'text-slate-300'}`}>
-                            {c.isNew ? newName : c.nom.toUpperCase()}
-                          </span>
-                        ))
-                      } else {
-                        // Subcategory: show all roots with parent highlighted
-                        return rootCats.length > 0
-                          ? rootCats.map(c => (
-                            <span key={c.id} className={`text-[${c.id === selectedParent?.id ? '13' : '11'}px] font-black tracking-tight leading-tight ${c.id === selectedParent?.id ? 'text-[#1a1a1a]' : 'text-slate-300'}`}>
-                              {c.nom.toUpperCase()}
-                            </span>
-                          ))
-                          : <span className="text-[13px] font-black tracking-tight text-[#1a1a1a] leading-tight">PARENT</span>
-                      }
-                    })()}
-
-                    <div className="mt-auto pt-3 flex flex-col gap-0.5">
-                      <span className="text-[6px] tracking-wider text-slate-300 uppercase">AIDE</span>
-                      <span className="text-[6px] tracking-wider text-slate-300 uppercase">MON COMPTE</span>
-                    </div>
-                  </div>
-
-                  {/* Col 2: Season + sub-categories */}
-                  <div className="w-[28%] py-3 pr-1">
-                    <p className="text-[5px] tracking-[0.15em] text-slate-400 mb-2 uppercase">
-                      SEASON 2026 / {type === 'Principale' ? (nom || 'CATÉGORIE').toUpperCase() : (selectedParent?.nom || 'PARENT').toUpperCase()}
-                    </p>
-                    <div className="flex flex-col gap-1">
-                      {type === 'Secondaire' ? (
-                        <>
-                          {/* Show existing sibling subs under this parent */}
-                          {allCats.filter(c => c.parentId === selectedParent?.id).sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0)).map(c => (
-                            <span key={c.id} className="text-[7px] tracking-wider uppercase text-slate-400">{c.nom.toUpperCase()}</span>
-                          ))}
-                          <span className="text-[7px] font-bold tracking-wider uppercase text-[#1a1a1a] bg-amber-50 px-1 rounded">
-                            {(nom || 'NOUVELLE').toUpperCase()} ← nouveau
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          {/* For a new root category, show its existing children (none yet) or a placeholder */}
-                          {allCats.filter(c => {
-                            // If editing, show children of current. For new, show placeholder subs
-                            const firstRoot = allCats.find(r => !r.parentId)
-                            return c.parentId === firstRoot?.id
-                          }).sort((a, b) => (a.menuPosition || 0) - (b.menuPosition || 0)).slice(0, 6).map(c => (
-                            <span key={c.id} className="text-[7px] tracking-wider uppercase text-slate-400">{c.nom.toUpperCase()}</span>
-                          ))}
-                          {allCats.filter(c => { const firstRoot = allCats.find(r => !r.parentId); return c.parentId === firstRoot?.id }).length === 0 && (
-                            <span className="text-[7px] tracking-wider uppercase text-slate-300 italic">Sous-catégories...</span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Col 3: Editorial images */}
-                  <div className="w-[34%] py-2 pr-2 grid grid-cols-2 gap-1">
-                    <div className="relative rounded overflow-hidden bg-slate-100 aspect-[3/4]">
-                      {imagePreview ? (
-                        <img src={imagePreview} alt="" className="w-full h-full object-cover grayscale brightness-90" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <span className="material-symbols-outlined text-slate-300 text-lg">image</span>
-                        </div>
-                      )}
-                      <div className="absolute bottom-0 left-0 w-full p-1.5 bg-gradient-to-t from-black/50 to-transparent">
-                        <p className="text-[6px] font-black text-white tracking-tight uppercase leading-tight">NOUVELLE COLLECTION</p>
-                        <p className="text-[4px] text-white/80 tracking-wider">EXPLORE NOW</p>
-                      </div>
-                    </div>
-                    <div className="relative rounded overflow-hidden bg-slate-100 aspect-[3/4]">
-                      {imagePreview ? (
-                        <img src={imagePreview} alt="" className="w-full h-full object-cover grayscale brightness-75" style={{ objectPosition: 'center 30%' }} />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <span className="material-symbols-outlined text-slate-300 text-lg">image</span>
-                        </div>
-                      )}
-                      <div className="absolute bottom-0 left-0 w-full p-1.5 bg-gradient-to-t from-black/50 to-transparent">
-                        <p className="text-[6px] font-black text-white tracking-tight uppercase leading-tight">SPRING SUMMER 2026</p>
-                        <p className="text-[4px] text-white/80 tracking-wider">THE LOOKBOOK</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Info badges below preview */}
-              <div className="flex flex-wrap gap-1.5 mt-3">
-                {visMenu && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-brand bg-brand/10 px-2 py-0.5 rounded-full">Menu #{menuPosition}</span>
-                )}
-                {visHomepage && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-brand bg-brand/5 px-2 py-0.5 rounded-full">Homepage</span>
-                )}
-              </div>
-
-              <p className="text-[10px] text-slate-400 text-center mt-3 flex items-center justify-center gap-1">
-                <span className="material-symbols-outlined text-xs">info</span>
-                Aperçu en temps réel — tel que vu sur le site
-              </p>
-            </div>
-          </div>
+              ) : (
+                <FoHeroPreview
+                  theme={theme}
+                  eyebrow={type === 'Secondaire' ? (selectedParent?.nom || 'Catégorie') : 'Catégorie'}
+                  title={nom || 'Nom de la catégorie'}
+                  subtitle={description}
+                  image={imagePreview}
+                  cta="Voir les produits"
+                  secondaryCta="Filtres"
+                />
+              )}
+            </FoShopPreview>
+          </FoPreviewPanel>
         </div>
       </form>
     </div>

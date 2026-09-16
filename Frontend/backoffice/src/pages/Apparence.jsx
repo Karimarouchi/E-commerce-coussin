@@ -5,6 +5,14 @@ import { applyAllColors, applyColor, applyAllFonts, applyFont, applySidebarLayou
 import { uploadFileFromPc } from '../utils/uploadFile'
 import CustomSelect from '../components/ui/CustomSelect'
 import UploadProgressBar from '../components/ui/UploadProgressBar'
+import HomeContentEditor from './HomeContentEditor'
+import {
+  themeFromAppearance,
+  invalidateFoPreviewCache,
+  useFoPreviewData,
+  FoHomePreview,
+  BoAdminPreview,
+} from '../components/previews/FoShopPreview'
 
 /* ── Tiny helpers ─────────────────────────────────────────── */
 function Toggle({ checked, onChange }) {
@@ -87,7 +95,7 @@ function ColorPicker({ label, sub, value, onChange }) {
           <div className="w-8 h-8 rounded-md border border-slate-200" style={{ backgroundColor: value }} />
           <input
             type="color"
-            value={value}
+            value={/^#[0-9A-Fa-f]{6}$/.test(value) ? value : '#000000'}
             onChange={(e) => onChange(e.target.value)}
             className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
           />
@@ -212,6 +220,7 @@ function stripNulls(obj) {
 const FONT_OPTIONS = [
   'Public Sans', 'Inter', 'Poppins', 'Montserrat', 'DM Sans',
   'Space Grotesk', 'Outfit', 'Plus Jakarta Sans', 'Playfair Display',
+  'EB Garamond', 'Manrope',
 ]
 
 /* ── Default values ───────────────────────────────────────── */
@@ -252,9 +261,52 @@ const DEFAULTS = {
   buttonTextColor: '#ffffff',
 }
 
+const FO_DEFAULTS = {
+  ...DEFAULTS,
+  primaryColor: '#5E1C08',
+  secondaryColor: '#9E4228',
+  buttonColor: '#7C321C',
+  buttonHoverColor: '#5E1C08',
+  buttonTextColor: '#FFFFFF',
+  badgeColor: '#9E4228',
+  fontPrimary: 'EB Garamond',
+  fontSecondary: 'Manrope',
+  fontButton: 'Manrope',
+  fontBadge: 'Manrope',
+  borderRadius: 4,
+}
+
+function sameHex(value, expected) {
+  return String(value || '').trim().toUpperCase() === expected
+}
+
+function sanitizeFoPayload(data) {
+  const next = { ...FO_DEFAULTS, ...data }
+  const leaked = !next.primaryColor || sameHex(next.primaryColor, '#004D40') || sameHex(next.buttonColor, '#004D40')
+  if (leaked) {
+    next.primaryColor = FO_DEFAULTS.primaryColor
+    next.secondaryColor = FO_DEFAULTS.secondaryColor
+    next.buttonColor = FO_DEFAULTS.buttonColor
+    next.buttonHoverColor = FO_DEFAULTS.buttonHoverColor
+    next.buttonTextColor = FO_DEFAULTS.buttonTextColor
+    next.badgeColor = FO_DEFAULTS.badgeColor
+    if (!next.fontPrimary || ['Public Sans', 'Playfair Display'].includes(next.fontPrimary)) {
+      next.fontPrimary = FO_DEFAULTS.fontPrimary
+    }
+    if (!next.fontSecondary || ['Public Sans', 'Montserrat', 'Poppins'].includes(next.fontSecondary)) {
+      next.fontSecondary = FO_DEFAULTS.fontSecondary
+    }
+    if (!next.fontButton || next.fontButton === 'Public Sans') next.fontButton = FO_DEFAULTS.fontButton
+    if (!next.fontBadge || next.fontBadge === 'Public Sans') next.fontBadge = FO_DEFAULTS.fontBadge
+    if (Number(next.borderRadius) === 12) next.borderRadius = FO_DEFAULTS.borderRadius
+  }
+  return next
+}
+
 const SCOPE_TABS = [
   { key: 'backoffice', label: 'Back Office', icon: 'admin_panel_settings' },
   { key: 'frontoffice', label: 'Front Office', icon: 'storefront' },
+  { key: 'home', label: 'Contenu Accueil', icon: 'home' },
 ]
 
 /* ══════════════════════════════════════════════════════════════
@@ -266,10 +318,12 @@ export default function Apparence() {
   const [saving, setSaving] = useState(false)
 
   const [boSettings, setBoSettings] = useState({ ...DEFAULTS })
-  const [foSettings, setFoSettings] = useState({ ...DEFAULTS, fontPrimary: 'Poppins' })
+  const [foSettings, setFoSettings] = useState({ ...FO_DEFAULTS })
 
+  const livePreview = useFoPreviewData()
   const current = activeScope === 'backoffice' ? boSettings : foSettings
   const setCurrent = activeScope === 'backoffice' ? setBoSettings : setFoSettings
+  const isHomeTab = activeScope === 'home'
 
   /* ── Load from API ────────────────────────────────────────── */
   const loadSettings = useCallback(async () => {
@@ -280,7 +334,7 @@ export default function Apparence() {
         appearanceApi.get('frontoffice'),
       ])
       setBoSettings(prev => ({ ...prev, ...stripNulls(bo) }))
-      setFoSettings(prev => ({ ...prev, ...stripNulls(fo) }))
+      setFoSettings(prev => sanitizeFoPayload({ ...prev, ...stripNulls(fo) }))
       // Apply sidebar layout from loaded settings
       const merged = { ...DEFAULTS, ...stripNulls(bo) }
       applySidebarLayout(merged)
@@ -300,10 +354,13 @@ export default function Apparence() {
 
   /* ── Save ─────────────────────────────────────────────────── */
   const handleSave = async () => {
+    if (activeScope === 'home') return
     setSaving(true)
     try {
-      const data = activeScope === 'backoffice' ? boSettings : foSettings
+      const data = activeScope === 'backoffice' ? boSettings : sanitizeFoPayload(foSettings)
       const res = await appearanceApi.update(activeScope, data)
+      invalidateFoPreviewCache()
+      if (activeScope === 'frontoffice') setFoSettings((prev) => ({ ...prev, ...stripNulls(res || data) }))
       if (activeScope === 'backoffice') {
         const d = res || data
         applyAllColors(d)
@@ -334,6 +391,7 @@ export default function Apparence() {
 
   /* ── Reset ────────────────────────────────────────────────── */
   const handleReset = async () => {
+    if (activeScope === 'home') return
     try {
       const res = await appearanceApi.reset(activeScope)
       if (activeScope === 'backoffice') {
@@ -348,7 +406,7 @@ export default function Apparence() {
         applyLogoScale(resetData.logoScale)
         applyLogoAlign(resetData.logoAlign)
       } else {
-        setFoSettings({ ...DEFAULTS, fontPrimary: 'Poppins', ...stripNulls(res) })
+        setFoSettings({ ...FO_DEFAULTS, ...stripNulls(res) })
       }
       toast.success('Paramètres réinitialisés')
     } catch {
@@ -408,12 +466,12 @@ export default function Apparence() {
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-slate-900">Personnalisation visuelle</h2>
             <p className="text-slate-500 text-sm mt-1">
-              Configurez l'identité visuelle de votre espace administrateur et de votre boutique en ligne.
+              Configurez l'identité visuelle et le contenu de la page d'accueil.
             </p>
           </div>
 
           {/* ── Scope Tabs (Backoffice / Frontoffice) ───────── */}
-          <div className="flex bg-slate-100 p-1 rounded-xl mb-8 w-fit">
+          <div className="flex bg-slate-100 p-1 rounded-xl mb-8 w-fit flex-wrap">
             {SCOPE_TABS.map(tab => (
               <button
                 key={tab.key}
@@ -430,13 +488,15 @@ export default function Apparence() {
             ))}
           </div>
 
+          {isHomeTab ? (
+            <HomeContentEditor />
+          ) : (
           <div className="grid grid-cols-12 gap-8 items-start">
 
             {/* ════════════ LEFT COLUMN ════════════ */}
             <div className="col-span-12 lg:col-span-8 space-y-8">
 
-              {/* ── Couleurs (BO only) ────────────────── */}
-              {activeScope === 'backoffice' && (
+              {/* ── Couleurs ────────────────── */}
               <SectionCard icon="palette" title="Couleurs">
                 <div className="space-y-6">
                   {activeScope === 'backoffice' ? (
@@ -464,6 +524,7 @@ export default function Apparence() {
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <ColorPicker label="Badges &amp; Promotions" sub="Tags, collections, étiquettes" value={current.badgeColor} onChange={set('badgeColor')} />
+                        <ColorPicker label="Secondaire" sub="Accents secondaires, collections" value={current.secondaryColor} onChange={set('secondaryColor')} />
                       </div>
                     </>
                   )}
@@ -472,10 +533,11 @@ export default function Apparence() {
                     <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 mb-3">Aperçu</p>
                     <div className="flex flex-wrap items-center gap-3">
                       <button
-                        className="px-5 py-2 rounded-lg text-xs font-bold shadow-sm transition-colors"
+                        className="px-5 py-2 rounded-lg text-xs font-bold shadow-sm transition-colors uppercase tracking-wider"
                         style={{
                           backgroundColor: current.buttonColor,
                           color: activeScope === 'frontoffice' ? (current.buttonTextColor || '#ffffff') : '#ffffff',
+                          fontFamily: current.fontButton || current.fontSecondary,
                         }}
                         onMouseEnter={e => { if (activeScope === 'frontoffice') e.currentTarget.style.backgroundColor = current.buttonHoverColor || current.buttonColor }}
                         onMouseLeave={e => e.currentTarget.style.backgroundColor = current.buttonColor}
@@ -490,25 +552,23 @@ export default function Apparence() {
                         </div>
                       )}
                       {activeScope === 'frontoffice' && (
-                        <span className="text-sm font-black tracking-widest uppercase" style={{ color: current.primaryColor }}>
-                          GMIR
+                        <span className="text-sm tracking-tight" style={{ color: current.primaryColor, fontFamily: current.fontPrimary }}>
+                          {current.brandName || 'Boutique'}
                         </span>
                       )}
                       <span className="px-3 py-1 text-[10px] font-bold rounded-full uppercase"
-                        style={{ backgroundColor: current.badgeColor + '1A', color: current.badgeColor }}>
-                        Summer 2026
+                        style={{ backgroundColor: current.badgeColor + '1A', color: current.badgeColor, fontFamily: current.fontBadge }}>
+                        {activeScope === 'frontoffice' ? 'Nouveauté' : 'Summer 2026'}
                       </span>
-                      <span className="text-xs font-semibold underline" style={{ color: current.primaryColor }}>
-                        {activeScope === 'frontoffice' ? 'Voir la collection' : 'Lien accent'}
+                      <span className="text-xs font-semibold underline" style={{ color: current.primaryColor, fontFamily: current.fontSecondary }}>
+                        {activeScope === 'frontoffice' ? 'Voir la sélection' : 'Lien accent'}
                       </span>
                     </div>
                   </div>
                 </div>
               </SectionCard>
-              )}
 
-              {/* ── Typographie (BO only) ─────────────── */}
-              {activeScope === 'backoffice' && (
+              {/* ── Typographie ─────────────── */}
               <SectionCard icon="text_fields" title="Typographie">
                 <div className="space-y-6">
                   {/* — Row 1: Titres + Corps de texte — */}
@@ -525,7 +585,7 @@ export default function Apparence() {
                         options={FONT_OPTIONS}
                       />
                       <p className="text-lg font-bold text-slate-800 truncate" style={{ fontFamily: current.fontPrimary }}>
-                        Tableau de bord
+                        {activeScope === 'frontoffice' ? 'Sélection de saison' : 'Tableau de bord'}
                       </p>
                     </div>
                     <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
@@ -540,7 +600,7 @@ export default function Apparence() {
                         options={FONT_OPTIONS}
                       />
                       <p className="text-sm text-slate-600 truncate" style={{ fontFamily: current.fontSecondary }}>
-                        Un texte de description courant.
+                        {activeScope === 'frontoffice' ? 'Pièces façonnées à la main en atelier.' : 'Un texte de description courant.'}
                       </p>
                     </div>
                   </div>
@@ -600,7 +660,7 @@ export default function Apparence() {
                       />
                       <div className="flex flex-wrap gap-2">
                         <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full" style={{ fontFamily: current.fontBadge, backgroundColor: current.badgeColor + '1A', color: current.badgeColor }}>
-                          Summer 2026
+                          {activeScope === 'frontoffice' ? 'Nouveauté' : 'Summer 2026'}
                         </span>
                         <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-100 text-emerald-700" style={{ fontFamily: current.fontBadge }}>
                           ACTIF
@@ -614,27 +674,29 @@ export default function Apparence() {
                     <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-4">
                       <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Aperçu combiné</p>
                       <p className="font-bold text-slate-900" style={{ fontFamily: current.fontPrimary }}>
-                        {activeScope === 'frontoffice' ? 'NOUVELLE COLLECTION' : 'Commandes récentes'}
+                        {activeScope === 'frontoffice'
+                          ? (livePreview.content?.productsTitle || livePreview.heroBanner?.titre || 'Sélection de saison')
+                          : 'Commandes récentes'}
                       </p>
                       <p className="text-xs text-slate-500" style={{ fontFamily: current.fontSecondary }}>
-                        {activeScope === 'frontoffice' ? 'Découvrez la saison été 2026.' : 'Gérez et suivez les commandes.'}
+                        {activeScope === 'frontoffice'
+                          ? (livePreview.heroBanner?.sousTitre || livePreview.content?.universesIntro || '')
+                          : 'Gérez et suivez les commandes.'}
                       </p>
                       <div className="flex items-center gap-2">
-                        <span className="px-3 py-1 text-[10px] font-bold text-white rounded-lg" style={{ fontFamily: current.fontButton, backgroundColor: current.buttonColor }}>
-                          {activeScope === 'frontoffice' ? 'Explorer' : 'Ajouter'}
+                        <span className="px-3 py-1 text-[10px] font-bold text-white rounded-lg uppercase tracking-wider" style={{ fontFamily: current.fontButton, backgroundColor: current.buttonColor }}>
+                          {activeScope === 'frontoffice'
+                            ? (livePreview.heroBanner?.ctaTexte || livePreview.content?.heroSecondaryCtaText || 'Explorer')
+                            : 'Ajouter'}
                         </span>
                         <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded-full" style={{ fontFamily: current.fontBadge, backgroundColor: current.badgeColor + '1A', color: current.badgeColor }}>
-                          Best Sellers
+                          {activeScope === 'frontoffice' ? 'Vedette' : 'Best Sellers'}
                         </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-600" style={{ fontFamily: current.fontSidebar }}>
-                        <span className="material-symbols-outlined text-sm text-brand">storefront</span>
-                        Menu boutique
                       </div>
                     </div>
                   </div>
                 </div>
-              </SectionCard>              )}
+              </SectionCard>
               {/* ── Logos ──────────────────────────── */}
               <SectionCard icon="image" title="Logos &amp; Iconographie">
                 <div className={`grid grid-cols-1 gap-4 ${activeScope === 'frontoffice' ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'}`}>
@@ -662,12 +724,14 @@ export default function Apparence() {
                 </div>
 
                 {/* ── Logo Scale Slider (BO only) ────────────────── */}
-                {activeScope === 'backoffice' && current.logoMain && (
+                {(activeScope === 'backoffice' ? current.logoMain : (current.logoNavbar || current.logoMain)) && (
                   <div className="mt-6 pt-6 border-t border-slate-100">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
                         <span className="material-symbols-outlined text-brand text-lg">aspect_ratio</span>
-                        <span className="text-sm font-bold text-slate-700">Taille du logo dans la sidebar</span>
+                        <span className="text-sm font-bold text-slate-700">
+                          {activeScope === 'frontoffice' ? 'Taille du logo dans la navbar' : 'Taille du logo dans la sidebar'}
+                        </span>
                       </div>
                       <span className="text-xs font-bold text-brand bg-brand/10 px-2.5 py-1 rounded-full">
                         {current.logoScale || 100}%
@@ -696,7 +760,7 @@ export default function Apparence() {
                     {/* Live preview of logo at current scale */}
                     <div className="mt-4 bg-slate-50 rounded-xl p-4 flex items-center justify-center border border-slate-100">
                       <img
-                        src={current.logoMain}
+                        src={activeScope === 'frontoffice' ? (current.logoNavbar || current.logoMain) : current.logoMain}
                         alt="Aperçu taille logo"
                         className="object-contain transition-all duration-200"
                         style={{ height: `${36 * (current.logoScale || 100) / 100}px`, maxWidth: '100%' }}
@@ -873,242 +937,25 @@ export default function Apparence() {
                   </div>
 
                   <div className="p-5 space-y-5 bg-slate-50">
-
                     {activeScope === 'frontoffice' ? (
-                      /* ── FO: Realistic navbar preview ── */
-                      <div className="space-y-3">
-                        {/* Browser chrome */}
-                        <div className="bg-slate-200 rounded-t-lg px-3 py-2 flex items-center gap-2">
-                          <div className="flex gap-1">
-                            <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
-                            <div className="w-2.5 h-2.5 rounded-full bg-yellow-400" />
-                            <div className="w-2.5 h-2.5 rounded-full bg-green-400" />
-                          </div>
-                          <div className="flex-1 bg-white rounded px-2 py-0.5 text-[9px] text-slate-400 font-mono truncate">
-                            localhost:3001
-                          </div>
-                        </div>
-
-                        {/* Navbar — solid (scrolled) */}
-                        <div>
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">Navigation (défilée)</p>
-                          <div className="bg-white border border-slate-200 shadow-sm px-4 py-3 flex items-center justify-between">
-                            {/* Left — search icon */}
-                            <div className="flex items-center gap-1.5 flex-1">
-                              <span className="material-symbols-outlined text-slate-500" style={{ fontSize: 14 }}>search</span>
-                              <span className="text-[8px] text-slate-300 uppercase tracking-widest hidden sm:inline">SEARCH</span>
-                            </div>
-                            {/* Center — Logo */}
-                            <div className="flex flex-col items-center gap-0.5 flex-1 justify-center">
-                              {current.logoNavbar ? (
-                                <img
-                                  src={current.logoNavbar}
-                                  alt={current.brandName || 'Logo'}
-                                  className="h-8 w-auto object-contain"
-                                />
-                              ) : (
-                                <>
-                                  <span className="font-black tracking-[0.15em] uppercase text-[11px]" style={{ color: '#005b3d' }}>
-                                    {current.brandName || 'GMIR'}
-                                  </span>
-                                  <span className="text-[7px] tracking-[0.3em] uppercase" style={{ color: '#005b3d' }}>
-                                    {current.slogan || 'JEWELRY'}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            {/* Right — icons */}
-                            <div className="flex items-center gap-2 flex-1 justify-end">
-                              <span className="material-symbols-outlined text-slate-500" style={{ fontSize: 14 }}>person</span>
-                              <span className="material-symbols-outlined text-slate-500" style={{ fontSize: 14 }}>shopping_bag</span>
-                              <span className="material-symbols-outlined text-slate-500" style={{ fontSize: 14 }}>menu</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Navbar — transparent (hero) */}
-                        <div>
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">Navigation (hero — transparente)</p>
-                          <div className="relative overflow-hidden rounded" style={{ height: 64 }}>
-                            {/* Hero background */}
-                            <div className="absolute inset-0 bg-gradient-to-r from-stone-700 to-stone-500" />
-                            <div className="relative z-10 px-4 h-full flex items-center justify-between">
-                              {/* Left */}
-                              <div className="flex items-center gap-1.5 flex-1">
-                                <span className="material-symbols-outlined text-white/80" style={{ fontSize: 14 }}>search</span>
-                                <span className="text-[8px] text-white/40 uppercase tracking-widest hidden sm:inline">SEARCH</span>
-                              </div>
-                              {/* Center */}
-                              <div className="flex flex-col items-center gap-0.5 flex-1 justify-center">
-                                {(current.logoLight || current.logoNavbar || current.logoMain) ? (
-                                  <img
-                                    src={current.logoLight || current.logoNavbar || current.logoMain}
-                                    alt={current.brandName || 'Logo'}
-                                    className="h-8 w-auto object-contain"
-                                  />
-                                ) : (
-                                  <>
-                                    <span className="font-black tracking-[0.15em] uppercase text-[11px] text-white">
-                                      {current.brandName || 'GMIR'}
-                                    </span>
-                                    <span className="text-[7px] tracking-[0.3em] uppercase text-white/70">
-                                      {current.slogan || 'JEWELRY'}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                              {/* Right */}
-                              <div className="flex items-center gap-2 flex-1 justify-end">
-                                <span className="material-symbols-outlined text-white/80" style={{ fontSize: 14 }}>person</span>
-                                <span className="material-symbols-outlined text-white/80" style={{ fontSize: 14 }}>shopping_bag</span>
-                                <span className="material-symbols-outlined text-white/80" style={{ fontSize: 14 }}>menu</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Agency identity — always shown, hardcoded */}
-                        <div className="bg-white border border-slate-100 rounded-lg px-4 py-3 space-y-2">
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 mb-2">Créé par</p>
-                          <img
-                            src="/antigone-logo.svg"
-                            alt="Antigone Agency"
-                            className="h-7 w-auto object-contain"
-                          />
-                          <p className="text-[8px] tracking-[0.2em] uppercase text-slate-300">antigoneagency.com</p>
-                        </div>
-                      </div>
+                      <FoHomePreview
+                        themeOverride={themeFromAppearance(current)}
+                        url={current.domain || 'localhost:3001'}
+                      />
                     ) : (
-                      /* ── BO: default component preview ── */
-                      <>
-                      {/* Sample Card */}
-                      <div className="bg-white border border-slate-200 shadow-sm p-4 space-y-3" style={{ borderRadius: `${current.borderRadius}px` }}>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-slate-800 font-heading">Carte exemple</span>
-                        <span
-                          className="text-[10px] font-bold px-2.5 py-1 font-badge"
-                          style={{
-                            borderRadius: `${Math.max(current.borderRadius * 0.6, 3)}px`,
-                            backgroundColor: `${current.badgeColor || current.secondaryColor || '#EC5B13'}20`,
-                            color: current.badgeColor || current.secondaryColor || '#EC5B13',
-                          }}
-                        >
-                          BADGE
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 font-body">Cet aperçu reflète vos réglages en temps réel.</p>
-                      <div className="flex gap-2">
-                        <button
-                          className="px-3 py-1.5 text-xs font-bold text-white font-button"
-                          style={{
-                            borderRadius: `${current.borderRadius}px`,
-                            backgroundColor: current.buttonColor || current.primaryColor,
-                          }}
-                        >
-                          Bouton principal
-                        </button>
-                        <button
-                          className="px-3 py-1.5 text-xs font-bold border font-button"
-                          style={{
-                            borderRadius: `${current.borderRadius}px`,
-                            borderColor: current.primaryColor,
-                            color: current.primaryColor,
-                          }}
-                        >
-                          Secondaire
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Sample Input */}
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">Champ de saisie</span>
-                      <div
-                        className="w-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-400 font-body"
-                        style={{ borderRadius: `${current.borderRadius}px` }}
-                      >
-                        Exemple de texte...
-                      </div>
-                    </div>
-
-                    {/* Sample Table Row */}
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">Ligne de tableau</span>
-                      <div
-                        className="bg-white border border-slate-200 overflow-hidden"
-                        style={{ borderRadius: `${current.borderRadius}px` }}
-                      >
-                        <div className="flex items-center px-3 py-2 text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100 bg-slate-50">
-                          <span className="w-1/3">Produit</span>
-                          <span className="w-1/3 text-center">Statut</span>
-                          <span className="w-1/3 text-right">Prix</span>
-                        </div>
-                        <div className="flex items-center px-3 py-2.5">
-                          <span className="w-1/3 text-xs font-semibold text-slate-700 font-body">Article A</span>
-                          <span className="w-1/3 flex justify-center">
-                            <span
-                              className="text-[9px] font-bold px-2 py-0.5 font-badge"
-                              style={{
-                                borderRadius: `${Math.max(current.borderRadius * 0.5, 3)}px`,
-                                backgroundColor: '#10b98120',
-                                color: '#10b981',
-                              }}
-                            >
-                              ACTIF
-                            </span>
-                          </span>
-                          <span className="w-1/3 text-xs font-bold text-right font-body" style={{ color: current.primaryColor }}>
-                            89,00 DT
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Sidebar mini preview */}
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">Sidebar</span>
-                      <div
-                        className="bg-white border border-slate-200 p-3 flex items-center gap-3"
-                        style={{ borderRadius: `${current.borderRadius}px` }}
-                      >
-                        {current.showLogo !== false && (
-                          <div
-                            className="w-8 h-8 flex items-center justify-center flex-shrink-0"
-                            style={{
-                              borderRadius: `${Math.max(current.borderRadius * 0.6, 3)}px`,
-                              backgroundColor: current.sidebarColor || current.primaryColor,
-                            }}
-                          >
-                            <span className="material-symbols-outlined text-white text-[14px]">shield</span>
-                          </div>
-                        )}
-                        <div className="flex-1 space-y-1.5">
-                          {[1, 2, 3].map(i => (
-                            <div key={i} className="flex items-center gap-2">
-                              {current.showIcons !== false && (
-                                <div className="w-4 h-4 rounded bg-slate-100 flex items-center justify-center">
-                                  <span className="material-symbols-outlined text-[10px] text-slate-400">
-                                    {i === 1 ? 'dashboard' : i === 2 ? 'inventory_2' : 'group'}
-                                  </span>
-                                </div>
-                              )}
-                              <div className={`h-1.5 rounded ${i === 2 ? '' : 'bg-slate-100'}`} style={i === 2 ? { backgroundColor: (current.sidebarColor || current.primaryColor) + '22', width: '60%' } : { width: '70%' }} />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    </>
+                      <BoAdminPreview settings={current} />
                     )}
                   </div>
                 </section>
 
             </div>
           </div>
+          )}
         </div>
       </div>
 
       {/* ── Sticky Footer ────────────────────────────────── */}
+      {!isHomeTab && (
       <footer className="sticky bottom-0 bg-white/90 backdrop-blur-md border-t border-slate-200 flex items-center justify-between px-8 py-4 z-20 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
         <div className="flex items-center gap-3">
           <span className="flex h-2 w-2 rounded-full bg-emerald-500" />
@@ -1133,6 +980,7 @@ export default function Apparence() {
           </button>
         </div>
       </footer>
+      )}
     </div>
   )
 }
