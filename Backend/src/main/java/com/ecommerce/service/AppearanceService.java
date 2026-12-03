@@ -14,6 +14,18 @@ public class AppearanceService {
 
     private final AppearanceSettingsRepository repository;
 
+    // ── Maloo brand palette ───────────────────────────────────────────
+    public static final String MALOO_CREME = "#CFC4B1";
+    public static final String MALOO_RUST = "#803407";
+    public static final String MALOO_TERRACOTTA = "#935727";
+    public static final String MALOO_OLIVE = "#646428";
+    public static final String MALOO_MIDNIGHT = "#141414";
+    public static final String MALOO_IVORY = "#F7F3EC";
+    public static final String MALOO_FONT_HEADLINE = "Sackers Gothic";
+    /** Capitales espacées : libellés, boutons, badges. */
+    public static final String MALOO_FONT_LABEL = "Sackers Gothic";
+    public static final String MALOO_FONT_BODY = "Jost";
+
     // ── Get settings by scope ──────────────────────────────────────────
     @Transactional
     public AppearanceResponse getByScope(String scope) {
@@ -144,34 +156,34 @@ public class AppearanceService {
                 || sameHex(entity.getButtonColor(), "#004D40");
         if (!leaked) return false;
 
-        entity.setPrimaryColor("#5E1C08");
-        entity.setSecondaryColor("#9E4228");
-        entity.setButtonColor("#7C321C");
-        entity.setButtonHoverColor("#5E1C08");
-        entity.setButtonTextColor("#FFFFFF");
-        entity.setBadgeColor("#9E4228");
+        entity.setPrimaryColor(MALOO_MIDNIGHT);
+        entity.setSecondaryColor(MALOO_TERRACOTTA);
+        entity.setButtonColor(MALOO_TERRACOTTA);
+        entity.setButtonHoverColor(MALOO_RUST);
+        entity.setButtonTextColor(MALOO_IVORY);
+        entity.setBadgeColor(MALOO_OLIVE);
 
         String primaryFont = entity.getFontPrimary();
         if (primaryFont == null || "Public Sans".equalsIgnoreCase(primaryFont)
                 || "Playfair Display".equalsIgnoreCase(primaryFont)) {
-            entity.setFontPrimary("EB Garamond");
+            entity.setFontPrimary(MALOO_FONT_HEADLINE);
         }
         String secondaryFont = entity.getFontSecondary();
         if (secondaryFont == null || "Public Sans".equalsIgnoreCase(secondaryFont)
                 || "Montserrat".equalsIgnoreCase(secondaryFont)
                 || "Poppins".equalsIgnoreCase(secondaryFont)) {
-            entity.setFontSecondary("Manrope");
+            entity.setFontSecondary(MALOO_FONT_BODY);
         }
         String buttonFont = entity.getFontButton();
         if (buttonFont == null || "Public Sans".equalsIgnoreCase(buttonFont)) {
-            entity.setFontButton("Manrope");
+            entity.setFontButton(MALOO_FONT_LABEL);
         }
         String badgeFont = entity.getFontBadge();
         if (badgeFont == null || "Public Sans".equalsIgnoreCase(badgeFont)) {
-            entity.setFontBadge("Manrope");
+            entity.setFontBadge(MALOO_FONT_LABEL);
         }
         if (entity.getBorderRadius() == 12) {
-            entity.setBorderRadius(4);
+            entity.setBorderRadius(0);
         }
         return true;
     }
@@ -180,24 +192,26 @@ public class AppearanceService {
         boolean frontoffice = "frontoffice".equals(scope);
         AppearanceSettings settings = AppearanceSettings.builder()
                 .scope(scope)
-                .primaryColor(frontoffice ? "#5E1C08" : "#004D40")
-                .secondaryColor(frontoffice ? "#9E4228" : "#EC5B13")
-                .buttonColor(frontoffice ? "#7C321C" : "#004D40")
-                .buttonHoverColor(frontoffice ? "#5E1C08" : null)
-                .buttonTextColor(frontoffice ? "#FFFFFF" : null)
-                .sidebarColor("#004D40")
-                .badgeColor(frontoffice ? "#9E4228" : "#EC5B13")
-                .fontPrimary(frontoffice ? "EB Garamond" : "Public Sans")
-                .fontSecondary(frontoffice ? "Manrope" : "Poppins")
-                .fontSidebar("Public Sans")
-                .fontButton(frontoffice ? "Manrope" : "Public Sans")
-                .fontBadge(frontoffice ? "Manrope" : "Public Sans")
+                .primaryColor(frontoffice ? MALOO_MIDNIGHT : MALOO_RUST)
+                .secondaryColor(MALOO_TERRACOTTA)
+                .buttonColor(frontoffice ? MALOO_TERRACOTTA : MALOO_RUST)
+                .buttonHoverColor(frontoffice ? MALOO_RUST : MALOO_MIDNIGHT)
+                .buttonTextColor(MALOO_IVORY)
+                .sidebarColor(MALOO_MIDNIGHT)
+                .badgeColor(MALOO_OLIVE)
+                .fontPrimary(frontoffice ? MALOO_FONT_HEADLINE : MALOO_FONT_BODY)
+                .fontSecondary(MALOO_FONT_BODY)
+                .fontSidebar(MALOO_FONT_BODY)
+                .fontButton(frontoffice ? MALOO_FONT_LABEL : MALOO_FONT_BODY)
+                .fontBadge(frontoffice ? MALOO_FONT_LABEL : MALOO_FONT_BODY)
+                .brandName("Maloo")
+                .slogan("Furniture & Décor")
                 .sidebarStyle("Étendu")
                 .showIcons(true)
                 .showLogo(true)
                 .logoScale(100)
                 .logoAlign("left")
-                .borderRadius(frontoffice ? 4 : 12)
+                .borderRadius(frontoffice ? 0 : 8)
                 .darkMode(false)
                 .animations(true)
                 .build();

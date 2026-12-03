@@ -2,26 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Sackers Gothic — police de la boutique Maloo (aperçus Apparence) */
+@font-face {
+  font-family: 'Sackers Gothic';
+  src: local('Sackers Gothic Std Light'), url('/fonts/sackers-gothic-light.woff2') format('woff2');
+  font-weight: 300;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sackers Gothic';
+  src: local('Sackers Gothic Std'), url('/fonts/sackers-gothic-medium.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sackers Gothic';
+  src: local('Sackers Gothic Std Heavy'), url('/fonts/sackers-gothic-heavy.woff2') format('woff2');
+  font-weight: 700 900;
+  font-display: swap;
+}
+
 :root {
   /* ── Color variables ── */
-  --color-brand: 0 77 64;
-  --color-brand-dark: 0 63 52;
-  --color-btn: 0 77 64;
-  --color-btn-dark: 0 63 52;
-  --color-sidebar: 0 77 64;
-  --color-sidebar-dark: 0 63 52;
-  --color-badge: 236 91 19;
-  --color-badge-dark: 200 77 16;
+  --color-brand: 128 52 7;
+  --color-brand-dark: 102 42 6;
+  --color-btn: 128 52 7;
+  --color-btn-dark: 20 20 20;
+  --color-sidebar: 20 20 20;
+  --color-sidebar-dark: 0 0 0;
+  --color-badge: 100 100 40;
+  --color-badge-dark: 80 80 32;
 
   /* ── Layout variables ── */
-  --border-radius: 12px;
+  --border-radius: 8px;
 
   /* ── Typography variables ── */
-  --font-heading: 'Public Sans', system-ui, sans-serif;
-  --font-body: 'Public Sans', system-ui, sans-serif;
-  --font-sidebar: 'Public Sans', system-ui, sans-serif;
-  --font-button: 'Public Sans', system-ui, sans-serif;
-  --font-badge: 'Public Sans', system-ui, sans-serif;
+  --font-heading: 'Jost', system-ui, sans-serif;
+  --font-body: 'Jost', system-ui, sans-serif;
+  --font-sidebar: 'Jost', system-ui, sans-serif;
+  --font-button: 'Jost', system-ui, sans-serif;
+  --font-badge: 'Jost', system-ui, sans-serif;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -404,4 +424,93 @@ html.dark-transition *::after {
 .dark-mode select:focus {
   border-color: rgb(var(--color-brand)) !important;
   outline-color: rgb(var(--color-brand)) !important;
+}
+
+/* ── Aperçu Front Office : transitions du hero (copie de la boutique) ── */
+@keyframes foPrevFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes foPrevSlide { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes foPrevZoom { from { opacity: 0; transform: scale(1.25); } to { opacity: 1; transform: scale(1); } }
+@keyframes foPrevKenBurns {
+  0%   { opacity: 0; transform: scale(1) translate(0, 0); }
+  6%   { opacity: 1; }
+  100% { opacity: 1; transform: scale(1.12) translate(-2%, -1%); }
+}
+@keyframes foPrevBlur {
+  from { opacity: 0; filter: blur(24px); transform: scale(1.06); }
+  to   { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+@keyframes foPrevProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.fo-prev-fade { animation: foPrevFade 1s ease forwards; }
+.fo-prev-slide { animation: foPrevSlide 0.9s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+.fo-prev-zoom { animation: foPrevZoom 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.fo-prev-ken-burns { animation: foPrevKenBurns 12s ease forwards; }
+.fo-prev-blur { animation: foPrevBlur 1s ease forwards; }
+.fo-prev-progress { transform-origin: left center; animation: foPrevProgress linear forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .fo-prev-fade, .fo-prev-slide, .fo-prev-zoom, .fo-prev-ken-burns, .fo-prev-blur, .fo-prev-progress { animation: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   NOTIFICATIONS (react-toastify) — encre & ivoire, neutres
+   ═══════════════════════════════════════════════════════════════ */
+.bo-toasts {
+  --toastify-toast-width: 380px;
+  --toastify-toast-offset: 24px;
+  --toastify-toast-min-height: 0;
+  --toastify-z-index: 10000;
+}
+.bo-toasts .Toastify__toast,
+.bo-toasts .Toastify__toast-theme--light,
+.bo-toasts .Toastify__toast-theme--colored {
+  background: #141414;
+  color: #F7F3EC;
+  border-radius: var(--border-radius, 8px);
+  padding: 14px 14px 16px 16px;
+  margin-bottom: 10px;
+  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(247, 243, 236, 0.08);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  align-items: center;
+  overflow: hidden;
+}
+.bo-toasts .Toastify__toast-body { padding: 0; margin: 0; align-items: center; gap: 12px; }
+.bo-toasts .Toastify__toast-body > div:last-child { flex: 1; min-width: 0; }
+.bo-toasts .Toastify__toast-icon { width: auto; margin: 0; }
+
+.bo-toast-icon {
+  width: 28px; height: 28px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(247, 243, 236, 0.35);
+  border-radius: 999px;
+}
+.bo-toast-icon .material-symbols-outlined {
+  font-size: 16px;
+  font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+}
+.Toastify__toast--error .bo-toast-icon { background: #F7F3EC; color: #141414; border-color: #F7F3EC; }
+
+.bo-toast-close {
+  align-self: flex-start;
+  margin: -4px -4px 0 10px;
+  width: 26px; height: 26px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px;
+  color: rgba(247, 243, 236, 0.5);
+  transition: color .2s ease, background-color .2s ease;
+}
+.bo-toast-close:hover, .bo-toast-close:focus-visible { color: #F7F3EC; background: rgba(247, 243, 236, 0.1); }
+.bo-toast-close .material-symbols-outlined { font-size: 17px; }
+
+.bo-toasts .Toastify__progress-bar--wrp { height: 2px; }
+.bo-toasts .Toastify__progress-bar,
+.bo-toasts .Toastify__progress-bar-theme--light,
+.bo-toasts .Toastify__progress-bar-theme--colored { background: rgba(247, 243, 236, 0.75); }
+.bo-toasts .Toastify__progress-bar--bg { background: rgba(247, 243, 236, 0.12); opacity: 1; }
+
+/* Mode sombre : on garde l'encre, avec un liseré pour détacher la notification du fond */
+.dark-mode .bo-toasts .Toastify__toast { box-shadow: 0 20px 40px -20px rgba(0,0,0,.8), 0 0 0 1px rgba(247, 243, 236, 0.16); }
+
+@media (max-width: 480px) {
+  .bo-toasts.Toastify__toast-container { padding: 12px; left: 0; right: 0; width: 100vw; bottom: 0; }
 }

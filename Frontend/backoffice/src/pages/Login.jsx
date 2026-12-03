@@ -28,16 +28,12 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+    <div className="min-h-screen flex items-center justify-center bg-[#F7F3EC]">
       <div className="w-full max-w-sm mx-4">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-3 mb-10">
-          <div className="w-10 h-10 bg-brand rounded-lg flex items-center justify-center shadow-sm">
-            <span className="material-symbols-outlined text-white text-[20px]">shield</span>
-          </div>
-          <span className="text-xl font-bold tracking-tight text-slate-800">
-            GMIR<span className="text-brand">JEWELRY</span>
-          </span>
+        <div className="flex flex-col items-center justify-center gap-3 mb-10">
+          <img src="/brand/maloo-logo-midnight.png" alt="Maloo" className="h-16 w-auto object-contain" />
+          <span className="text-[10px] font-semibold uppercase tracking-[0.28em] text-slate-500">Back Office</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
@@ -59,8 +55,7 @@ export default function Login() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Admin@Antigoneagency.com
-"
+                placeholder="admin@maloo.tn"
                 required
                 className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 focus:ring-1 focus:ring-brand focus:border-brand outline-none"
               />

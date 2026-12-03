@@ -10,6 +10,7 @@ import com.ecommerce.enums.OrderStatus;
 import com.ecommerce.enums.PaymentMethod;
 import com.ecommerce.enums.ReturnStatus;
 import com.ecommerce.repository.*;
+import com.ecommerce.service.AppearanceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,26 +28,10 @@ public class CatalogSeeder {
 
     private static final String DEMO_CLIENT_PASSWORD = "Client@123456";
 
-    private static final String IMG_COUSSIN_1 =
-            "https://images.unsplash.com/photo-1578500494198-24279e54d14c?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_COUSSIN_2 =
-            "https://images.unsplash.com/photo-1615874959474-d391514b3ba8?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_COUSSIN_3 =
-            "https://images.unsplash.com/photo-1567016432779-094069958ea5?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_COUSSIN_4 =
-            "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_MIROIR_1 =
-            "https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_MIROIR_2 =
-            "https://images.unsplash.com/photo-1618220179428-22790b461013?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_MIROIR_3 =
-            "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_MIROIR_4 =
-            "https://images.unsplash.com/photo-1615876234886-fd9a39fda97f?auto=format&fit=crop&w=1200&q=80";
-    private static final String IMG_LOOK =
-            "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=1600&q=80";
-    private static final String IMG_HERO =
-            "https://images.unsplash.com/photo-1615874959474-d391514b3ba8?auto=format&fit=crop&w=1600&q=80";
+    private static final String IMG_HERO = MalooRebrandMigration.IMG_HERO;
+    private static final String IMG_EDITORIAL = MalooRebrandMigration.IMG_EDITORIAL;
+    private static final String IMG_LOOK = MalooRebrandMigration.IMG_LOOK;
+    private static final String IMG_CATEGORY_SALON = MalooRebrandMigration.IMG_CATEGORY_SALON;
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
@@ -70,15 +55,10 @@ public class CatalogSeeder {
                 "Coussins de Salon",
                 "/coussins-de-salon",
                 "Lin lavé, bouclette et velours. Formes carrées et galettes d'assise.",
-                IMG_COUSSIN_1, 1, true);
-        Category miroirs = category(
-                "Miroirs Organiques",
-                "/miroirs-organiques",
-                "Silhouettes ondulées, arches biseautées et cadres en laiton brossé.",
-                IMG_MIROIR_1, 2, true);
+                IMG_CATEGORY_SALON, 1, true);
 
-        List<Product> products = seedProducts(coussins, miroirs);
-        seedCollections(products, coussins, miroirs);
+        List<Product> products = seedProducts(coussins);
+        seedCollections(products, coussins);
         seedBanners();
         seedHomeContent(products);
         seedAppearance();
@@ -92,42 +72,40 @@ public class CatalogSeeder {
         log.info("Seed démo terminé — catalogue, accueil, clients, commandes, avis, promos.");
     }
 
-    private List<Product> seedProducts(Category coussins, Category miroirs) {
+    private List<Product> seedProducts(Category coussins) {
         if (productRepository.count() > 0) {
             log.info("Produits déjà présents, skip création produits.");
-            return productRepository.findAllByOrderByCreatedAtDesc();
+            return productRepository.findAllByOrderByCreatedAtDesc().stream()
+                    .filter(p -> "actif".equals(p.getStatut()))
+                    .toList();
         }
         List<Product> products = new ArrayList<>();
-        products.add(coussin(coussins, "Coussin Lin Cuit Terra", "coussin-lin-cuit-terra", "CUI-TERRA-45",
-                "Lin lavé français, teinte terracotta. Garnissage plume et fibre.",
-                89, 42, 28, true, false, false, IMG_COUSSIN_1, "#9E4228,#E8D6C9"));
-        products.add(coussin(coussins, "Coussin Bouclé Écru", "coussin-boucle-ecru", "BOU-ECRU-45",
-                "Bouclette texturée écru, passepoil délicat, confort d'atelier.",
-                75, 36, 40, false, true, false, IMG_COUSSIN_2, "#E8D6C9,#DCC0B9"));
-        products.add(coussin(coussins, "Coussin Velours Brique", "coussin-velours-brique", "VEL-BRIQ-50",
+        products.add(coussin(coussins, "Coussin Lin Cuit Terra", "coussin-lin-cuit-terra", "CUI-TERRA",
+                "Lin lavé français, teinte terracotta. Un tombé souple et une main délicatement froissée.",
+                89, 42, 28, true, false, false, MalooRebrandMigration.IMG_LIN_TERRA, "Terracotta", "#935727",
+                "100 % lin lavé", "Plumes & duvet", "Zip invisible",
+                "Housse lavable à 30 °C, cycle délicat. Séchage à plat, repassage doux sur l'envers."));
+        products.add(coussin(coussins, "Coussin Bouclé Écru", "coussin-boucle-ecru", "BOU-ECRU",
+                "Bouclette texturée écru, passepoil délicat, une douceur enveloppante.",
+                75, 36, 40, false, true, false, MalooRebrandMigration.IMG_BOUCLE_ECRU, "Écru", "#E8E0D2",
+                "Bouclette 80 % laine, 20 % polyester", "Fibre recyclée", "Zip invisible",
+                "Nettoyage à sec recommandé. Brosser délicatement pour raviver la bouclette."));
+        products.add(coussin(coussins, "Coussin Velours Brique", "coussin-velours-brique", "VEL-BRIQ",
                 "Velours côtelé brique, envers lin, volume généreux.",
-                95, 48, 18, false, false, false, IMG_COUSSIN_3, "#7C321C,#9E4228"));
-        products.add(coussin(coussins, "Coussin Côtelé Sable", "coussin-cotele-sable", "COT-SABL-45",
+                95, 48, 18, false, false, false, MalooRebrandMigration.IMG_VELOURS_BRIQUE, "Brique", "#803407",
+                "Velours côtelé 100 % coton, envers lin", "Plumes & duvet", "Zip invisible",
+                "Lavage à 30 °C sur l'envers. Ne pas sécher en machine."));
+        products.add(coussin(coussins, "Coussin Côtelé Sable", "coussin-cotele-sable", "COT-SABL",
                 "Coton côtelé sable, finition main, idéal canapé ou banquette.",
-                69, 32, 35, false, false, false, IMG_COUSSIN_4, "#C4A484,#F1DFD9"));
-        products.add(miroir(miroirs, "Miroir Arche Solis", "miroir-arche-solis", "MIR-SOLIS",
-                "Arche en laiton brossé, verre biseauté, pièce d'exception.",
-                320, 180, 8, false, false, true, IMG_MIROIR_1));
-        products.add(miroir(miroirs, "Miroir Ondulé Laiton", "miroir-ondule-laiton", "MIR-ONDUL",
-                "Silhouette organique, cadre laiton, reflet doux.",
-                280, 155, 10, true, false, false, IMG_MIROIR_2));
-        products.add(miroir(miroirs, "Miroir Organique Alba", "miroir-organique-alba", "MIR-ALBA",
-                "Forme fluide, verre clair, accroche murale invisible.",
-                245, 130, 12, false, false, false, IMG_MIROIR_3));
-        products.add(miroir(miroirs, "Miroir Biseauté Provence", "miroir-biseaute-provence", "MIR-PROV",
-                "Grand format biseauté, cadre bronze, lumière du sud.",
-                360, 210, 6, false, true, false, IMG_MIROIR_4));
+                69, 32, 35, false, false, false, MalooRebrandMigration.IMG_COTELE_SABLE, "Sable", "#CFC4B1",
+                "Coton côtelé 100 %", "Fibre recyclée", "Rabat enveloppe",
+                "Lavable à 30 °C. Séchage à l'air libre, à l'abri du soleil direct."));
         productRepository.saveAll(products);
         log.info("{} produits catalogue créés.", products.size());
         return products;
     }
 
-    private void seedCollections(List<Product> products, Category coussins, Category miroirs) {
+    private void seedCollections(List<Product> products, Category coussins) {
         if (collectionRepository.count() > 0) {
             log.info("Collections déjà présentes, skip seed.");
             return;
@@ -136,7 +114,7 @@ public class CatalogSeeder {
                 .nom("Édition Automne-Hiver")
                 .slug("edition-automne-hiver")
                 .description("La sélection chaude de la saison : lin cuit, bouclé et velours brique.")
-                .imageUrl(IMG_COUSSIN_1)
+                .imageUrl(MalooRebrandMigration.IMG_LIN_TERRA)
                 .bannerUrl(IMG_HERO)
                 .type("manuel")
                 .tags("automne,lin,velours")
@@ -152,32 +130,11 @@ public class CatalogSeeder {
                 .linkedCategories(coussins.getNom())
                 .metaTitle("Édition Automne-Hiver")
                 .build());
-        Collection lumiere = collectionRepository.save(Collection.builder()
-                .nom("Laiton & Lumière")
-                .slug("laiton-et-lumiere")
-                .description("Miroirs organiques et arches biseautées pour capter la lumière du salon.")
-                .imageUrl(IMG_MIROIR_1)
-                .bannerUrl(IMG_MIROIR_2)
-                .type("manuel")
-                .tags("miroir,laiton")
-                .statut("active")
-                .featured(true)
-                .priorite(1)
-                .visHomepage(true)
-                .visMenu(true)
-                .visMobile(true)
-                .homepagePosition("secondaire-haut")
-                .menuFeatured(true)
-                .menuParentCategory(miroirs.getNom())
-                .linkedCategories(miroirs.getNom())
-                .metaTitle("Laiton & Lumière")
-                .build());
         for (Product p : products) {
-            boolean isCoussin = p.getCategory() != null && p.getCategory().getId().equals(coussins.getId());
-            p.setCollections(isCoussin ? automne.getNom() : lumiere.getNom());
+            p.setCollections(automne.getNom());
         }
         productRepository.saveAll(products);
-        log.info("2 collections créées: {} et {}.", automne.getNom(), lumiere.getNom());
+        log.info("Collection créée: {}.", automne.getNom());
     }
 
     private void seedBanners() {
@@ -186,9 +143,9 @@ public class CatalogSeeder {
             return;
         }
         bannerRepository.save(Banner.builder()
-                .titre("L'Art du Reflet & la Douceur de la Matière")
-                .sousTitre("Collections exclusives de miroirs aux courbes organiques et coussins en lin lavé, conçus pour sublimer vos intérieurs.")
-                .imageUrl(IMG_HERO)
+                .titre(MalooRebrandMigration.HERO_TITLE)
+                .sousTitre(MalooRebrandMigration.HERO_SUBTITLE)
+                .imageUrl(MalooRebrandMigration.IMG_HERO_REFERENCE)
                 .ctaTexte("Découvrir la collection")
                 .ctaLien("/produits")
                 .position(BannerPosition.HOMEPAGE_HERO)
@@ -201,9 +158,9 @@ public class CatalogSeeder {
                 .animation("fade")
                 .build());
         bannerRepository.save(Banner.builder()
-                .titre("Pièces façonnées à la main en atelier")
-                .sousTitre("Lin écologique, laiton brossé, séries limitées — livrées partout en Tunisie.")
-                .imageUrl(IMG_LOOK)
+                .titre("Matières nobles, formes simples")
+                .sousTitre("Lin lavé, velours côtelé, séries limitées — livrés partout en Tunisie.")
+                .imageUrl(IMG_EDITORIAL)
                 .ctaTexte("Voir les nouveautés")
                 .ctaLien("/produits")
                 .position(BannerPosition.HOMEPAGE_HERO)
@@ -232,31 +189,31 @@ public class CatalogSeeder {
         if (home.getLookHotspots() == null) home.setLookHotspots(new ArrayList<>());
 
         setIfBlank(home::getPromoBarText, home::setPromoBarText,
-                "Livraison offerte dès 120 DT d'achats — Pièces façonnées à la main en atelier");
-        setIfBlank(home::getHeroEyebrow, home::setHeroEyebrow,
-                "Nouvelle Édition Automne-Hiver • Fabriqué artisanalement");
-        setIfBlank(home::getHeroSecondaryCtaText, home::setHeroSecondaryCtaText, "Explorer les miroirs");
-        setIfBlank(home::getHeroSecondaryCtaLink, home::setHeroSecondaryCtaLink, "#univers-phares");
-        setIfBlank(home::getHeroNoteTitle, home::setHeroNoteTitle, "100% Atelier");
-        setIfBlank(home::getHeroNoteSubtitle, home::setHeroNoteSubtitle, "Tunis & Cap Bon");
-        setIfBlank(home::getHeroBadgeTitle, home::setHeroBadgeTitle, "Matière Brute & Reflet");
-        setIfBlank(home::getHeroBadgeSubtitle, home::setHeroBadgeSubtitle, "Arche Solis & Lin Cuit");
-        setIfBlank(home::getHeroPillTitle, home::setHeroPillTitle, "Finition");
-        setIfBlank(home::getHeroPillText, home::setHeroPillText, "Laiton brossé main & lin écologique");
-        setIfBlank(home::getUniversesEyebrow, home::setUniversesEyebrow, "Harmonies Complémentaires");
-        setIfBlank(home::getUniversesTitle, home::setUniversesTitle, "Les Deux Univers de l'Atelier");
+                "Livraison offerte dès 120 DT — Coussins confectionnés à la main en Tunisie");
+        setIfBlank(home::getHeroEyebrow, home::setHeroEyebrow, MalooRebrandMigration.HERO_EYEBROW);
+        setIfBlank(home::getHeroSecondaryCtaText, home::setHeroSecondaryCtaText, "Notre savoir-faire");
+        setIfBlank(home::getHeroSecondaryCtaLink, home::setHeroSecondaryCtaLink, "#atelier");
+        setIfBlank(home::getHeroNoteTitle, home::setHeroNoteTitle, "Fait main");
+        setIfBlank(home::getHeroNoteSubtitle, home::setHeroNoteSubtitle, "Confectionné en Tunisie");
+        setIfBlank(home::getHeroBadgeTitle, home::setHeroBadgeTitle, "Pièce du moment");
+        setIfBlank(home::getHeroBadgeSubtitle, home::setHeroBadgeSubtitle, "Coussin Lin Cuit Terra");
+        setIfBlank(home::getHeroPillTitle, home::setHeroPillTitle, "Matières");
+        setIfBlank(home::getHeroPillText, home::setHeroPillText, MalooRebrandMigration.HERO_WORDS);
+        setIfBlank(home::getUniversesEyebrow, home::setUniversesEyebrow, "Nos univers");
+        setIfBlank(home::getUniversesTitle, home::setUniversesTitle, "Trouver le coussin juste");
         setIfBlank(home::getUniversesIntro, home::setUniversesIntro,
-                "Chaque pièce dialogue avec l'espace. Du tissu feutré capturant la chaleur au verre biseauté qui diffuse la lumière.");
-        setIfBlank(home::getProductsEyebrow, home::setProductsEyebrow, "Sélection Emblématique");
-        setIfBlank(home::getProductsTitle, home::setProductsTitle, "Les Pièces Maîtresses de la Saison");
-        setIfBlank(home::getLookEyebrow, home::setLookEyebrow, "Composer l'espace");
+                "Des formes simples, des matières nobles et une palette de terres chaudes, pour habiller le canapé, le lit ou la banquette.");
+        setIfBlank(home::getProductsEyebrow, home::setProductsEyebrow, MalooRebrandMigration.PRODUCTS_EYEBROW);
+        setIfBlank(home::getProductsTitle, home::setProductsTitle, "Les coussins de la saison");
+        setIfBlank(home::getLookEyebrow, home::setLookEyebrow, "Composer le salon");
         setIfBlank(home::getLookTitle, home::setLookTitle, "Shop the Look");
         setIfBlank(home::getLookImageUrl, home::setLookImageUrl, IMG_LOOK);
-        setIfBlank(home::getManifestoCaptionTitle, home::setManifestoCaptionTitle, "Savoir-faire");
-        setIfBlank(home::getManifestoTitle, home::setManifestoTitle, "L'atelier, la matière, le temps");
-        setIfBlank(home::getManifestoBody, home::setManifestoBody,
-                "Chaque coussin et chaque miroir passe par la main : coupe, couture, brossage du laiton. Rien n'est accéléré.");
-        setIfBlank(home::getNewsletterTitle, home::setNewsletterTitle, "L'édition de l'atelier");
+        setIfBlank(home::getManifestoCaptionTitle, home::setManifestoCaptionTitle, MalooRebrandMigration.ATELIER_EYEBROW);
+        setIfBlank(home::getManifestoCaptionText, home::setManifestoCaptionText, MalooRebrandMigration.ATELIER_WORDS);
+        setIfBlank(home::getManifestoTitle, home::setManifestoTitle, MalooRebrandMigration.ATELIER_TITLE);
+        setIfBlank(home::getManifestoBody, home::setManifestoBody, MalooRebrandMigration.ATELIER_BODY);
+        setIfBlank(home::getManifestoImageUrl, home::setManifestoImageUrl, MalooRebrandMigration.IMG_ATELIER);
+        setIfBlank(home::getNewsletterTitle, home::setNewsletterTitle, "Le journal Maloo");
         setIfBlank(home::getNewsletterSubtitle, home::setNewsletterSubtitle,
                 "Nouveautés, pièces limitées et conseils matière — un courrier sobre, quelques fois par saison.");
         setIfBlank(home::getNewsletterPlaceholder, home::setNewsletterPlaceholder, "Votre adresse email…");
@@ -273,7 +230,7 @@ public class CatalogSeeder {
         }
         if (home.getBenefits().isEmpty()) {
             home.getBenefits().add(benefit(home, "handshake", "Fait main", "Couture et assemblage en petit atelier.", "Pièce unique", 0));
-            home.getBenefits().add(benefit(home, "eco", "Matières nobles", "Lin lavé, velours et laiton brossé.", "Traçabilité", 1));
+            home.getBenefits().add(benefit(home, "eco", "Matières nobles", "Lin lavé, bouclette et velours de coton.", "Traçabilité", 1));
             home.getBenefits().add(benefit(home, "schedule", "Séries courtes", "Éditions limitées, pas de surproduction.", "Stock réel", 2));
         }
         if (home.getReassurance().isEmpty()) {
@@ -294,30 +251,27 @@ public class CatalogSeeder {
         AppearanceSettings fo = appearanceSettingsRepository.findByScope("frontoffice")
                 .orElseGet(() -> appearanceSettingsRepository.save(AppearanceSettings.builder()
                         .scope("frontoffice")
-                        .primaryColor("#5E1C08")
-                        .secondaryColor("#9E4228")
-                        .buttonColor("#7C321C")
-                        .buttonHoverColor("#5E1C08")
-                        .buttonTextColor("#FFFFFF")
-                        .badgeColor("#9E4228")
-                        .fontPrimary("EB Garamond")
-                        .fontSecondary("Manrope")
-                        .fontButton("Manrope")
-                        .fontBadge("Manrope")
-                        .borderRadius(4)
+                        .primaryColor(AppearanceService.MALOO_MIDNIGHT)
+                        .secondaryColor(AppearanceService.MALOO_TERRACOTTA)
+                        .buttonColor(AppearanceService.MALOO_TERRACOTTA)
+                        .buttonHoverColor(AppearanceService.MALOO_RUST)
+                        .buttonTextColor(AppearanceService.MALOO_IVORY)
+                        .badgeColor(AppearanceService.MALOO_OLIVE)
+                        .fontPrimary(AppearanceService.MALOO_FONT_HEADLINE)
+                        .fontSecondary(AppearanceService.MALOO_FONT_BODY)
+                        .fontButton(AppearanceService.MALOO_FONT_LABEL)
+                        .fontBadge(AppearanceService.MALOO_FONT_LABEL)
+                        .borderRadius(0)
                         .animations(true)
                         .showIcons(true)
                         .showLogo(true)
                         .logoScale(100)
                         .logoAlign("left")
                         .build()));
-        if (isBlank(fo.getBrandName())) fo.setBrandName("Maison Terra");
-        if (isBlank(fo.getSlogan())) fo.setSlogan("Pièces façonnées à la main en atelier");
+        if (isBlank(fo.getBrandName())) fo.setBrandName("Maloo");
+        if (isBlank(fo.getSlogan())) fo.setSlogan("Furniture & Décor");
         if (isBlank(fo.getPhone())) fo.setPhone("+216 71 000 000");
-        if (isBlank(fo.getEmail())) fo.setEmail("hello@maisonterra.tn");
         if (isBlank(fo.getDomain())) fo.setDomain("localhost:3001");
-        if (isBlank(fo.getInstagram())) fo.setInstagram("https://instagram.com/maisonterra");
-        if (isBlank(fo.getFacebook())) fo.setFacebook("https://facebook.com/maisonterra");
         appearanceSettingsRepository.save(fo);
         log.info("Identité frontoffice (marque, contact) initialisée.");
     }
@@ -508,7 +462,7 @@ public class CatalogSeeder {
                 .unitPrice(price)
                 .quantity(qty)
                 .lineTotal(price * qty)
-                .size(p.getSizes() != null && p.getSizes().contains("45") ? "45 × 45" : null)
+                .size(p.getSizes() != null && p.getSizes().contains("45") ? "45x45" : null)
                 .build();
     }
 
@@ -526,9 +480,9 @@ public class CatalogSeeder {
                 .productId(item.getProductId())
                 .productName(item.getProductName())
                 .note(5)
-                .commentaire("Pièce magnifique, le lin est exactement comme sur les photos. Livraison soignée.")
+                .commentaire("Coussin magnifique, le lin est exactement comme sur les photos. Livraison soignée.")
                 .statut("Approuvé")
-                .reponse("Merci Leila, ravie que l'Arche Solis ait trouvé sa place.")
+                .reponse("Merci Leila, ravis que votre coussin ait trouvé sa place sur le canapé.")
                 .build());
         log.info("1 avis client approuvé créé.");
     }
@@ -599,37 +553,33 @@ public class CatalogSeeder {
                         .build()));
     }
 
+    /**
+     * A square cushion sold in 45×45 and 50×50. Variant labels follow the
+     * "Couleur - Dimension" format the shop and the admin both read.
+     */
     private Product coussin(Category category, String nom, String slug, String sku,
                             String description, double price, double cost, int stock,
                             boolean nouveau, boolean bestSeller, boolean exclusif,
-                            String image, String colors) {
+                            String image, String colorName, String swatch,
+                            String matiere, String garnissage, String fermeture, String entretien) {
         Product product = base(category, nom, slug, sku, description, price, cost, stock,
                 nouveau, bestSeller, exclusif, image);
-        product.setColors(colors);
-        product.setSizes("45x45,50x50");
+        product.setColors(colorName);
+        product.setSizes("45x45, 50x50");
+        product.setMatiere(matiere);
+        product.setGarnissage(garnissage);
+        product.setForme("Carré");
+        product.setDehoussable(true);
+        product.setFermeture(fermeture);
+        product.setEntretien(entretien);
+        product.setUtilisation("Intérieur");
         product.setWeight(0.8);
         product.setDimensionLength(45);
         product.setDimensionWidth(45);
         product.setDimensionHeight(12);
-        product.getVariants().add(variant(product, "45 × 45", sku + "-45", price, stock / 2,
-                colors.split(",")[0].trim()));
-        product.getVariants().add(variant(product, "50 × 50", sku + "-50", price + 10, stock - stock / 2,
-                colors.split(",")[0].trim()));
-        return product;
-    }
-
-    private Product miroir(Category category, String nom, String slug, String sku,
-                           String description, double price, double cost, int stock,
-                           boolean nouveau, boolean bestSeller, boolean exclusif,
-                           String image) {
-        Product product = base(category, nom, slug, sku, description, price, cost, stock,
-                nouveau, bestSeller, exclusif, image);
-        product.setColors("#C9A227");
-        product.setWeight(6.5);
-        product.setDimensionLength(80);
-        product.setDimensionWidth(4);
-        product.setDimensionHeight(110);
-        product.getVariants().add(variant(product, "Laiton brossé", sku + "-LAI", price, stock, "#C9A227"));
+        product.getVariants().add(variant(product, colorName + " - 45x45", sku + "-45", price, stock / 2, swatch));
+        product.getVariants().add(variant(product, colorName + " - 50x50", sku + "-50", price + 10,
+                stock - stock / 2, swatch));
         return product;
     }
 

@@ -439,9 +439,10 @@ export default function Bannieres() {
               </button>
             </div>
             <div className="p-4 bg-[#fff8f6]">
-              <FoShopPreview theme={theme} url="localhost:3001">
+              <FoShopPreview theme={theme} url="localhost:3001" overlay>
                 <FoHeroPreview
                   theme={theme}
+                  underHeader
                   eyebrow={homeContent?.heroEyebrow}
                   title={previewBanner.titre}
                   subtitle={previewBanner.sousTitre}

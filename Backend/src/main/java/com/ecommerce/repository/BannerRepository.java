@@ -12,7 +12,7 @@ import java.util.List;
 
 public interface BannerRepository extends JpaRepository<Banner, Long> {
 
-    List<Banner> findAllByOrderByOrdreAscPrioriteAsc();
+    List<Banner> findAllByOrderByPrioriteAscOrdreAscIdAsc();
 
     /**
      * Banners visible on frontoffice:
@@ -28,7 +28,7 @@ public interface BannerRepository extends JpaRepository<Banner, Long> {
                   AND (b.audience = com.ecommerce.enums.BannerAudience.ALL OR b.audience = :audience)
                   AND (b.dateDebut IS NULL OR b.dateDebut <= :today)
                   AND (b.dateFin IS NULL OR b.dateFin >= :today)
-                ORDER BY b.ordre ASC, b.priorite ASC
+                ORDER BY b.priorite ASC, b.ordre ASC, b.id ASC
             """)
     List<Banner> findPublicBanners(
             @Param("position") BannerPosition position,
@@ -45,7 +45,7 @@ public interface BannerRepository extends JpaRepository<Banner, Long> {
                   AND b.audience = com.ecommerce.enums.BannerAudience.ALL
                   AND (b.dateDebut IS NULL OR b.dateDebut <= :today)
                   AND (b.dateFin IS NULL OR b.dateFin >= :today)
-                ORDER BY b.ordre ASC, b.priorite ASC
+                ORDER BY b.priorite ASC, b.ordre ASC, b.id ASC
             """)
     List<Banner> findPublicBannersForGuest(
             @Param("position") BannerPosition position,

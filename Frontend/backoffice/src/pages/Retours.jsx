@@ -1,16 +1,18 @@
-﻿import { useState, useEffect } from 'react'
+﻿import { useState, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import KpiCard from '../components/ui/KpiCard'
 import PageHeader from '../components/ui/PageHeader'
 import CustomSelect from '../components/ui/CustomSelect'
 import apiClient from '../api/apiClient'
+import ImageLightbox from '../components/ui/ImageLightbox'
 
 const STATUS_LABELS = {
   EN_ATTENTE: 'En attente',
-  INSPECTE: 'Inspecte',
-  REMBOURSE: 'Rembourse',
-  FERME: 'Ferme',
+  INSPECTE: 'Inspectée',
+  REMBOURSE: 'Remboursée',
+  FERME: 'Fermée',
 }
 
 const STATUS_BG = {
@@ -46,6 +48,309 @@ function formatDate(iso) {
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+function formatDateTime(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) +
+    ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Les images à inspecter : preuves du client, puis la photo catalogue pour comparer. */
+function evidenceImages(r) {
+  if (!r) return []
+  return [
+    r.photo1 && { src: r.photo1, label: 'Preuve 1 — photo du client' },
+    r.photo2 && { src: r.photo2, label: 'Preuve 2 — photo du client' },
+    r.productImage && { src: r.productImage, label: 'Produit — photo catalogue', reference: true },
+  ].filter(Boolean)
+}
+
+/** Vignette cliquable qui ouvre la visionneuse. */
+function EvidenceThumb({ image, onOpen, className = 'w-16 h-16' }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title={`Agrandir : ${image.label}`}
+      className={`group relative ${className} rounded-lg overflow-hidden border border-slate-200 flex-shrink-0 cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-badge`}
+    >
+      <img src={image.src} alt={image.label} className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+        <span className="material-symbols-outlined text-white text-xl opacity-0 group-hover:opacity-100 transition-opacity">zoom_in</span>
+      </span>
+    </button>
+  )
+}
+
+function EmptyThumb({ className = 'w-16 h-16' }) {
+  return (
+    <span className={`${className} rounded-lg border border-dashed border-slate-200 flex items-center justify-center flex-shrink-0`} title="Aucune photo fournie">
+      <span className="material-symbols-outlined text-slate-300 text-lg">hide_image</span>
+    </span>
+  )
+}
+
+/** Boutons d'action selon le statut — partagés entre le panneau et la vue complète. */
+function ReturnActions({ request, onChange, busy }) {
+  const btn = 'flex-1 py-2.5 rounded-xl font-medium text-sm transition disabled:opacity-50 disabled:pointer-events-none'
+  if (request.status === 'REMBOURSE') {
+    return (
+      <div className="text-center py-3 bg-green-50 rounded-xl text-green-700 font-medium text-sm">
+        <span className="material-symbols-outlined align-middle mr-1 text-base">check_circle</span> Remboursement effectué
+      </div>
+    )
+  }
+  if (request.status === 'FERME') {
+    return (
+      <div className="text-center py-3 bg-slate-50 rounded-xl text-slate-500 font-medium text-sm">
+        <span className="material-symbols-outlined align-middle mr-1 text-base">block</span> Demande fermée
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <button disabled={busy} onClick={() => onChange(request.id, 'FERME')}
+          className={`${btn} border border-slate-200 text-slate-600 hover:bg-slate-50`}>
+          Rejeter
+        </button>
+        {request.status === 'EN_ATTENTE' ? (
+          <button disabled={busy} onClick={() => onChange(request.id, 'INSPECTE')}
+            className={`${btn} border border-blue-200 text-blue-600 hover:bg-blue-50`}>
+            Marquer inspecté
+          </button>
+        ) : (
+          <button disabled={busy} onClick={() => onChange(request.id, 'REMBOURSE')}
+            className={`${btn} bg-badge text-white hover:opacity-90`}>
+            Rembourser
+          </button>
+        )}
+      </div>
+      {request.status === 'EN_ATTENTE' && (
+        <button disabled={busy} onClick={() => onChange(request.id, 'REMBOURSE')}
+          className={`${btn} w-full bg-badge text-white hover:opacity-90 flex items-center justify-center gap-2`}>
+          Approuver & Rembourser
+        </button>
+      )}
+    </div>
+  )
+}
+
+const STEPS = [
+  { key: 'EN_ATTENTE', label: 'Demande reçue', icon: 'inbox' },
+  { key: 'INSPECTE', label: 'Inspectée', icon: 'search' },
+  { key: 'REMBOURSE', label: 'Remboursée', icon: 'payments' },
+]
+
+function StatusTrack({ status }) {
+  const closed = status === 'FERME'
+  const steps = closed ? [STEPS[0], { key: 'FERME', label: 'Rejetée / fermée', icon: 'block' }] : STEPS
+  const reached = closed ? steps.length - 1 : Math.max(0, STEPS.findIndex((s) => s.key === status))
+  return (
+    <ol className="flex items-start">
+      {steps.map((s, i) => {
+        const done = i <= reached
+        const last = i === steps.length - 1
+        return (
+          <li key={s.key} className="flex-1 flex flex-col items-center text-center relative">
+            {!last && <span className={`absolute top-4 left-1/2 w-full h-px ${i < reached ? 'bg-badge' : 'bg-slate-200'}`} />}
+            <span className={`relative z-[1] w-8 h-8 rounded-full flex items-center justify-center ${
+              done ? (s.key === 'FERME' ? 'bg-slate-700 text-white' : 'bg-badge text-white') : 'bg-white border border-slate-200 text-slate-300'
+            }`}>
+              <span className="material-symbols-outlined text-[16px]">{s.icon}</span>
+            </span>
+            <span className={`mt-2 text-[11px] font-semibold ${done ? 'text-slate-700' : 'text-slate-400'}`}>{s.label}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** Vue complète d'une demande de retour, pour l'inspecter avant de décider. */
+function ReturnDetailModal({ request, onClose, onChange, busy, onOpenImage, lightboxOpen, onOpenOrder }) {
+  const images = evidenceImages(request)
+  const proofs = images.filter((i) => !i.reference)
+  const [active, setActive] = useState(0)
+  const main = images[active] || images[0]
+
+  useEffect(() => {
+    setActive(0)
+  }, [request?.id])
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !lightboxOpen) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, lightboxOpen])
+
+  useEffect(() => {
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = overflow }
+  }, [])
+
+  return createPortal(
+    <div className="fixed inset-0 z-[8000] flex items-center justify-center p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Demande de retour">
+      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative w-full max-w-5xl max-h-full overflow-hidden bg-white rounded-2xl shadow-2xl flex flex-col">
+        {/* En-tête */}
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Demande de retour</p>
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="text-lg font-bold text-slate-800 font-mono">{request.reference}</h2>
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${STATUS_BG[request.status] || ''}`}>
+                {STATUS_LABELS[request.status] || request.status}
+              </span>
+            </div>
+          </div>
+          <p className="hidden sm:block text-xs text-slate-400 text-right">Reçue le<br /><span className="text-slate-600 font-medium">{formatDateTime(request.createdAt)}</span></p>
+          <button onClick={onClose} className="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500" aria-label="Fermer">
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          <div className="grid grid-cols-1 md:grid-cols-5">
+            {/* Preuves */}
+            <div className="md:col-span-3 p-6 md:border-r border-slate-100 bg-slate-50/60">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
+                  Photos (preuves) · {proofs.length}
+                </p>
+                {main && (
+                  <button onClick={() => onOpenImage(images, active)} className="text-xs font-semibold text-badge hover:underline flex items-center gap-1">
+                    <span className="material-symbols-outlined text-base">open_in_full</span> Plein écran
+                  </button>
+                )}
+              </div>
+
+              {main ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenImage(images, active)}
+                  className="group relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-900/5 border border-slate-200 cursor-zoom-in"
+                  title="Agrandir pour inspecter"
+                >
+                  <img src={main.src} alt={main.label} className="absolute inset-0 w-full h-full object-contain" />
+                  <span className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-white/90 text-[11px] font-semibold text-slate-700 shadow-sm">
+                    {main.label}
+                  </span>
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/25 transition-colors">
+                    <span className="opacity-0 group-hover:opacity-100 transition-opacity px-4 py-2 rounded-full bg-white text-slate-800 text-sm font-semibold flex items-center gap-2 shadow-lg">
+                      <span className="material-symbols-outlined text-lg">zoom_in</span> Inspecter
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <div className="w-full aspect-[4/3] rounded-xl border border-dashed border-slate-200 flex flex-col items-center justify-center text-slate-400">
+                  <span className="material-symbols-outlined text-4xl mb-2">hide_image</span>
+                  Le client n'a joint aucune photo.
+                </div>
+              )}
+
+              {images.length > 1 && (
+                <div className="flex gap-2 mt-3">
+                  {images.map((img, i) => (
+                    <button
+                      key={img.src + i}
+                      type="button"
+                      onClick={() => setActive(i)}
+                      onDoubleClick={() => onOpenImage(images, i)}
+                      className={`relative w-20 h-20 rounded-lg overflow-hidden border-2 transition ${i === active ? 'border-badge' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                      title={img.label}
+                    >
+                      <img src={img.src} alt="" className="w-full h-full object-cover" />
+                      {img.reference && (
+                        <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[9px] font-semibold py-0.5">Catalogue</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {proofs.length > 0 && request.productImage && (
+                <p className="mt-3 text-xs text-slate-400">Comparez les preuves avec la photo catalogue pour vérifier l'état et la conformité.</p>
+              )}
+            </div>
+
+            {/* Informations */}
+            <div className="md:col-span-2 p-6 space-y-6">
+              <div>
+                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-3">Suivi</p>
+                <StatusTrack status={request.status} />
+              </div>
+
+              <div>
+                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">Produit retourné</p>
+                <div className="flex items-center gap-3">
+                  {request.productImage ? (
+                    <img src={request.productImage} alt="" className="w-14 h-14 rounded-lg object-cover border border-slate-100 flex-shrink-0" />
+                  ) : (
+                    <span className="w-14 h-14 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
+                      <span className="material-symbols-outlined text-slate-400">image</span>
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-slate-800 text-sm">{request.productName}</p>
+                    <p className="text-sm text-slate-600">Montant : <span className="font-semibold text-slate-800">{Number(request.amount || 0).toFixed(2)} DT</span></p>
+                  </div>
+                </div>
+                {request.orderId && (
+                  <button onClick={() => onOpenOrder(request.orderId)}
+                    className="mt-3 w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-slate-200 text-sm hover:bg-slate-50 transition">
+                    <span className="text-slate-500 truncate">Commande <span className="font-mono text-slate-700">{request.orderReference}</span></span>
+                    <span className="flex items-center gap-1 text-badge font-semibold text-xs shrink-0">Voir <span className="material-symbols-outlined text-base">arrow_forward</span></span>
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">Client</p>
+                <div className="flex items-center gap-3">
+                  <span className="w-9 h-9 rounded-full bg-badge/10 text-badge flex items-center justify-center text-xs font-bold flex-shrink-0">{getInitials(request.customerName)}</span>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 text-sm">{request.customerName}</p>
+                    {request.customerEmail && (
+                      <a href={`mailto:${request.customerEmail}?subject=${encodeURIComponent(`Votre demande de retour ${request.reference}`)}`}
+                        className="text-xs text-badge hover:underline break-all">{request.customerEmail}</a>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">Raison du retour</p>
+                <div className="bg-slate-50 rounded-xl p-3 border-l-4 border-badge">
+                  <p className="font-semibold text-slate-700 text-sm">{request.raison}</p>
+                  {request.commentaire ? (
+                    <p className="mt-1 text-sm text-slate-600 leading-relaxed whitespace-pre-line">&ldquo;{request.commentaire}&rdquo;</p>
+                  ) : (
+                    <p className="mt-1 text-xs text-slate-400">Aucun commentaire.</p>
+                  )}
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-3 text-xs">
+                <div><dt className="text-slate-400">Reçue le</dt><dd className="text-slate-700 font-medium">{formatDateTime(request.createdAt)}</dd></div>
+                <div><dt className="text-slate-400">Mise à jour</dt><dd className="text-slate-700 font-medium">{formatDateTime(request.updatedAt)}</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        {/* Décision */}
+        <div className="px-6 py-4 border-t border-slate-100 bg-white">
+          <div className="sm:max-w-md sm:ml-auto">
+            <ReturnActions request={request} onChange={onChange} busy={busy} />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 export default function Retours() {
   const navigate = useNavigate()
   const [returns, setReturns] = useState([])
@@ -53,6 +358,10 @@ export default function Retours() {
   const [selected, setSelected] = useState(null)
   const [filterStatut, setFilterStatut] = useState('Tous les Statuts')
   const [filterRaison, setFilterRaison] = useState('Toutes les raisons')
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [lightbox, setLightbox] = useState(null) // { images, index }
+  const [busy, setBusy] = useState(false)
+  const closeDetail = useCallback(() => setDetailOpen(false), [])
 
   const [editingPolitique, setEditingPolitique] = useState(false)
   const [politique, setPolitique] = useState({
@@ -80,20 +389,28 @@ export default function Retours() {
   }
 
   const handleStatusChange = async (id, newStatus) => {
+    setBusy(true)
     try {
       await apiClient.patch(`/admin/returns/${id}/status`, { status: newStatus })
-      toast.success(`Statut mis a jour : ${STATUS_LABELS[newStatus]}`)
+      toast.success(`Statut mis à jour : ${STATUS_LABELS[newStatus]}`)
       await fetchReturns()
       setSelected(prev => prev?.id === id ? { ...prev, status: newStatus } : prev)
     } catch {
-      toast.error('Erreur lors de la mise a jour du statut')
+      toast.error('Erreur lors de la mise à jour du statut')
+    } finally {
+      setBusy(false)
     }
+  }
+
+  const openDetail = (r) => {
+    setSelected(r)
+    setDetailOpen(true)
   }
 
   const handleSavePolitique = () => {
     setPolitique(politiqueDraft)
     setEditingPolitique(false)
-    toast.success('Politique de retour mise a jour avec succes.')
+    toast.success('Politique de retour mise à jour.')
   }
   const handleCancelPolitique = () => {
     setPolitiqueDraft(politique)
@@ -168,11 +485,12 @@ export default function Retours() {
                     <th className="py-3 px-4 text-left font-semibold">Produit</th>
                     <th className="py-3 px-4 text-left font-semibold">Statut</th>
                     <th className="py-3 px-4 text-right font-semibold">Montant</th>
+                    <th className="py-3 pr-4 w-10"><span className="sr-only">Ouvrir</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.length === 0 ? (
-                    <tr><td colSpan={6} className="py-16 text-center text-slate-400">
+                    <tr><td colSpan={7} className="py-16 text-center text-slate-400">
                       <span className="material-symbols-outlined text-4xl block mb-2">assignment_return</span>
                       Aucune demande de retour
                     </td></tr>
@@ -180,6 +498,8 @@ export default function Retours() {
                     <tr
                       key={r.id}
                       onClick={() => setSelected(r)}
+                      onDoubleClick={() => openDetail(r)}
+                      title="Double-cliquez pour ouvrir la demande"
                       className={`border-t border-slate-100 cursor-pointer transition-colors hover:bg-slate-50 ${selected?.id === r.id ? 'bg-badge/5' : ''}`}
                     >
                       <td className="py-3 px-4">
@@ -201,6 +521,17 @@ export default function Retours() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right font-bold text-slate-800">{r.amount?.toFixed(1)}</td>
+                      <td className="py-3 pr-4 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); openDetail(r) }}
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-badge hover:bg-badge/10 transition"
+                          title="Ouvrir la demande"
+                          aria-label={`Ouvrir la demande ${r.reference}`}
+                        >
+                          <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -291,9 +622,16 @@ export default function Retours() {
               {/* Panel header */}
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="font-bold text-slate-800">Détails de la demande</h3>
-                <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${STATUS_BG[selected.status] || ''}`}>
-                  {STATUS_LABELS[selected.status] || selected.status}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${STATUS_BG[selected.status] || ''}`}>
+                    {STATUS_LABELS[selected.status] || selected.status}
+                  </span>
+                  <button onClick={() => setDetailOpen(true)}
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-badge hover:bg-badge/10 transition"
+                    title="Ouvrir la demande en grand" aria-label="Ouvrir la demande en grand">
+                    <span className="material-symbols-outlined text-[20px]">open_in_full</span>
+                  </button>
+                </div>
               </div>
 
               <div className="p-5 space-y-5">
@@ -340,67 +678,24 @@ export default function Retours() {
                 <div>
                   <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">Photos (preuves)</p>
                   <div className="flex gap-2">
-                    {selected.photo1 ? (
-                      <img src={selected.photo1} alt="Preuve 1" className="w-16 h-16 rounded-lg object-cover border border-slate-200" />
-                    ) : (
-                      <span className="w-16 h-16 rounded-lg border border-dashed border-slate-200 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-slate-300 text-lg">photo_camera</span>
-                      </span>
-                    )}
-                    {selected.photo2 ? (
-                      <img src={selected.photo2} alt="Preuve 2" className="w-16 h-16 rounded-lg object-cover border border-slate-200" />
-                    ) : (
-                      <span className="w-16 h-16 rounded-lg border border-dashed border-slate-200 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-slate-300 text-lg">add</span>
-                      </span>
-                    )}
+                    {(() => {
+                      const imgs = evidenceImages(selected)
+                      const proofs = imgs.filter((img) => !img.reference)
+                      return proofs.length ? proofs.map((img, i) => (
+                        <EvidenceThumb key={img.src + i} image={img} className="w-20 h-20" onOpen={() => setLightbox({ images: imgs, index: i })} />
+                      )) : <><EmptyThumb className="w-20 h-20" /><span className="self-center text-xs text-slate-400">Aucune photo jointe</span></>
+                    })()}
                   </div>
                 </div>
 
+                <button onClick={() => setDetailOpen(true)}
+                  className="w-full py-2.5 rounded-xl border border-slate-200 text-slate-700 font-medium text-sm hover:bg-slate-50 transition flex items-center justify-center gap-2">
+                  <span className="material-symbols-outlined text-lg">visibility</span> Ouvrir la demande
+                </button>
+
                 {/* Actions */}
                 <div className="pt-3 border-t border-slate-100">
-                  {selected.status === 'EN_ATTENTE' && (
-                    <div className="flex gap-2">
-                      <button onClick={() => handleStatusChange(selected.id, 'FERME')}
-                        className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-medium text-sm hover:bg-slate-50 transition">
-                        Rejeter
-                      </button>
-                      <button onClick={() => handleStatusChange(selected.id, 'INSPECTE')}
-                        className="flex-1 py-2.5 rounded-xl border border-blue-200 text-blue-600 font-medium text-sm hover:bg-blue-50 transition">
-                        Inspecter
-                      </button>
-                    </div>
-                  )}
-                  {selected.status === 'EN_ATTENTE' && (
-                    <button onClick={() => handleStatusChange(selected.id, 'REMBOURSE')}
-                      className="w-full mt-2 py-2.5 rounded-xl bg-badge text-white font-medium text-sm hover:opacity-90 transition flex items-center justify-center gap-2">
-                      Approuver & Rembourser
-                    </button>
-                  )}
-                  {selected.status === 'INSPECTE' && (
-                    <div className="space-y-2">
-                      <div className="flex gap-2">
-                        <button onClick={() => handleStatusChange(selected.id, 'FERME')}
-                          className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-medium text-sm hover:bg-slate-50 transition">
-                          Rejeter
-                        </button>
-                        <button onClick={() => handleStatusChange(selected.id, 'REMBOURSE')}
-                          className="flex-1 py-2.5 rounded-xl bg-badge text-white font-medium text-sm hover:opacity-90 transition">
-                          Rembourser
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {selected.status === 'REMBOURSE' && (
-                    <div className="text-center py-3 bg-green-50 rounded-xl text-green-700 font-medium text-sm">
-                      <span className="material-symbols-outlined align-middle mr-1 text-base">check_circle</span> Remboursement effectué
-                    </div>
-                  )}
-                  {selected.status === 'FERME' && (
-                    <div className="text-center py-3 bg-slate-50 rounded-xl text-slate-500 font-medium text-sm">
-                      <span className="material-symbols-outlined align-middle mr-1 text-base">block</span> Demande fermée
-                    </div>
-                  )}
+                  <ReturnActions request={selected} onChange={handleStatusChange} busy={busy} />
                 </div>
               </div>
             </div>
@@ -412,6 +707,26 @@ export default function Retours() {
           )}
         </div>
       </div>
+
+      {detailOpen && selected && (
+        <ReturnDetailModal
+          request={selected}
+          busy={busy}
+          onClose={closeDetail}
+          onChange={handleStatusChange}
+          onOpenImage={(images, index) => setLightbox({ images, index })}
+          lightboxOpen={!!lightbox}
+          onOpenOrder={(orderId) => navigate(`/commandes/${orderId}`)}
+        />
+      )}
+      {lightbox && (
+        <ImageLightbox
+          images={lightbox.images}
+          index={lightbox.index}
+          title={selected ? `Retour ${selected.reference} · ${selected.productName}` : 'Preuves'}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   )
 }

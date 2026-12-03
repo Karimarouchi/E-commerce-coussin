@@ -6,14 +6,12 @@ import PageHeader from '../components/ui/PageHeader'
 import { productApi } from '../api/productApi'
 import { categoryApi } from '../api/categoryApi'
 import { collectionApi } from '../api/collectionApi'
-import {
-  MIX_MATCH_GENDER_OPTIONS,
-  MIX_MATCH_ROLE_OPTIONS,
-  getMixMatchGenderLabel,
-  getMixMatchRoleLabel,
-  getMixMatchSuggestions,
-} from '../utils/mixMatch'
 import ImageUploadZone from '../components/ui/ImageUploadZone'
+import CushionSpecsSection, {
+  EMPTY_CUSHION_SPECS,
+  cushionSpecsFromProduct,
+  cushionSpecsPayload,
+} from '../components/product/CushionSpecsSection'
 import {
   useFoPreviewTheme,
   FoPreviewPanel,
@@ -131,14 +129,14 @@ function resolveColor(val) {
 const SIZE_CATALOG = {
   standard: {
     label: 'Standard',
-    sizes: ['40x40', '45x45', '50x50', '60x60'],
+    sizes: ['40x40', '45x45', '50x50', '60x60', '30x50'],
   },
 }
 
 // ── Initial variant rows ───────────────────────────────────────────────────────
 const initialVariants = [
-  { id: 1, colorSwatch: '#2B2F2F', label: 'Noir - 40x40', sku: 'WW-BLK-40', price: '', stock: 50 },
-  { id: 2, colorSwatch: '#2B2F2F', label: 'Noir - 45x45', sku: 'WW-BLK-45', price: '45.00', stock: 32 },
+  { id: 1, colorSwatch: '#935727', label: 'Terracotta - 45x45', sku: '', price: '', stock: 0 },
+  { id: 2, colorSwatch: '#935727', label: 'Terracotta - 50x50', sku: '', price: '', stock: 0 },
 ]
 
 // ── Toggle component ───────────────────────────────────────────────────────────
@@ -269,15 +267,12 @@ function AjouterProduit() {
   const [metaTitle, setMetaTitle] = useState('')
 
   // Variants
-  const [colors, setColors] = useState('Noir, Orange')
-  const [selectedSizes, setSelectedSizes] = useState(['40x40', '45x45', '50x50', '60x60'])
+  const [colors, setColors] = useState('Terracotta')
+  const [selectedSizes, setSelectedSizes] = useState(['45x45', '50x50'])
   const [variants, setVariants] = useState(initialVariants)
   const [colorImages, setColorImages] = useState({})
   const [activeColorTab, setActiveColorTab] = useState('Général')
-  const [mixMatchEnabled, setMixMatchEnabled] = useState(true)
-  const [mixMatchGender, setMixMatchGender] = useState('auto')
-  const [mixMatchRole, setMixMatchRole] = useState('auto')
-  const [mixMatchImageIndex, setMixMatchImageIndex] = useState(2)
+  const [cushionSpecs, setCushionSpecs] = useState(EMPTY_CUSHION_SPECS)
 
   useEffect(() => {
     const list = colors.split(',').map(c => c.trim()).filter(Boolean)
@@ -292,7 +287,7 @@ function AjouterProduit() {
   const [specificFees, setSpecificFees] = useState(false)
 
   // Upsell tags
-  const [upsellTags] = useState(['Pantalon Cargo HV', 'Casque Reflex'])
+  const [upsellTags] = useState([])
 
   const updateVariant = (id, field, value) =>
     setVariants((prev) => prev.map((v) => (v.id === id ? { ...v, [field]: value } : v)))
@@ -309,6 +304,7 @@ function AjouterProduit() {
           colorSwatch: hex,
           label: `${col.charAt(0).toUpperCase() + col.slice(1)} - ${size}`,
           sku: '',
+          price: variants.find((v) => v.label?.split(' - ')[1]?.trim() === size)?.price || '',
           stock: 0,
         })
       })
@@ -357,7 +353,6 @@ function AjouterProduit() {
     col.menuParentCategory === selectedCategoryNom ||
     (Array.isArray(col.linkedCategories) && col.linkedCategories.includes(selectedCategoryNom))
   )
-  const mixMatchSuggestions = getMixMatchSuggestions(selectedParentCategory, selectedSubCategory)
 
   const hasPromo = promoActive && parseFloat(promoPrice) > 0 && parseFloat(promoPrice) < parseFloat(salePrice)
 
@@ -387,7 +382,12 @@ function AjouterProduit() {
         sku,
         description,
         categoryId: subCategory ? parseInt(subCategory) : (category ? parseInt(category) : null),
-        collectionIds: collections.map((id) => parseInt(id)),
+        collectionIds: collections.map((id) => parseInt(id)).filter(Number.isFinite),
+        // Le backend stocke les collections par nom (liste séparée par des virgules)
+        collections: collections
+          .map((id) => allCollections.find((c) => String(c.id) === String(id))?.nom)
+          .filter(Boolean)
+          .join(', ') || null,
         salePrice: parseFloat(salePrice) || 0,
         promoActive,
         promoPrice: promoActive ? (parseFloat(promoPrice) || 0) : 0,
@@ -412,15 +412,13 @@ function AjouterProduit() {
         colors: normalizedColors,
         sizes: selectedSizes.join(', '),
         colorImages: JSON.stringify(normalizedColorImages),
-        mixMatchEnabled,
-        mixMatchGender,
-        mixMatchRole,
-        mixMatchImageIndex,
+        ...cushionSpecsPayload(cushionSpecs),
+        mixMatchEnabled: false,
         variants: normalizedVariants.map((v) => ({
           label: v.label,
           colorSwatch: v.colorSwatch,
           sku: v.sku,
-          price: parseFloat(salePrice) || 0,
+          price: parseFloat(v.price) || parseFloat(salePrice) || 0,
           stock: parseInt(v.stock) || 0,
         })),
       }
@@ -455,7 +453,7 @@ function AjouterProduit() {
                   <Input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex: Veste Softshell Haute Visibilité Orange"
+                    placeholder="Ex : Coussin Lin Cuit Terra"
                   />
                 </div>
 
@@ -465,7 +463,7 @@ function AjouterProduit() {
                     <Input
                       value={sku}
                       onChange={(e) => setSku(e.target.value)}
-                      placeholder="WW-VS-2024"
+                      placeholder="MAL-LIN-TERRA"
                     />
                   </div>
                 </div>
@@ -531,12 +529,15 @@ function AjouterProduit() {
                     rows={4}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Décrivez les caractéristiques techniques..."
+                    placeholder="Le toucher, la lumière, l’histoire de la pièce…"
                     className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm focus:ring-2 focus:ring-brand focus:border-brand transition-all placeholder:text-slate-400 outline-none resize-none"
                   />
                 </div>
               </div>
             </Section>
+
+            {/* Fiche coussin */}
+            <CushionSpecsSection specs={cushionSpecs} onChange={setCushionSpecs} />
 
             {/* Variantes */}
             <Section
@@ -560,7 +561,7 @@ function AjouterProduit() {
                     <Input
                       value={colors}
                       onChange={(e) => setColors(e.target.value)}
-                      placeholder="Noir, Blanc, Orange (séparés par virgule)"
+                      placeholder="Terracotta, Écru, Sable (séparés par virgule)"
                     />
                   </div>
                   <div>
@@ -605,10 +606,10 @@ function AjouterProduit() {
                   <table className="w-full">
                     <thead>
                       <tr className="text-left border-b border-slate-100">
-                        {['Variante', 'SKU', 'Stock', 'Action'].map((h, i) => (
+                        {['Variante', 'SKU', 'Prix (DT)', 'Stock', 'Action'].map((h, i) => (
                           <th
                             key={h}
-                            className={`pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest px-2 ${i === 3 ? 'text-right' : ''}`}
+                            className={`pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest px-2 ${i === 4 ? 'text-right' : ''}`}
                           >
                             {h}
                           </th>
@@ -684,6 +685,17 @@ function AjouterProduit() {
                               <td className="py-4 px-2">
                                 <input
                                   type="number"
+                                  step="0.5"
+                                  min="0"
+                                  value={v.price ?? ''}
+                                  onChange={(e) => updateVariant(v.id, 'price', e.target.value)}
+                                  placeholder={salePrice || '—'}
+                                  className="w-24 bg-white border border-slate-200 rounded text-xs py-1.5 px-2 focus:ring-1 focus:ring-brand outline-none"
+                                />
+                              </td>
+                              <td className="py-4 px-2">
+                                <input
+                                  type="number"
                                   value={v.stock}
                                   onChange={(e) => updateVariant(v.id, 'stock', e.target.value)}
                                   className="w-20 bg-white border border-slate-200 rounded text-xs py-1.5 px-2 focus:ring-1 focus:ring-brand outline-none"
@@ -711,7 +723,7 @@ function AjouterProduit() {
                       ...prev,
                       {
                         id: Date.now(),
-                        colorSwatch: '#FF6A2D',
+                        colorSwatch: '#935727',
                         label: 'Nouvelle variante',
                         sku: '',
                         price: '',
@@ -782,11 +794,6 @@ function AjouterProduit() {
                                   Principale
                                 </span>
                               )}
-                              {idx === mixMatchImageIndex && (
-                                <span className="absolute bottom-1 right-1 bg-slate-900 text-white text-[9px] font-bold px-1.5 py-0.5 rounded z-10">
-                                  Mix & Match
-                                </span>
-                              )}
                             </>
                           }
                           onChange={(url) => {
@@ -799,58 +806,6 @@ function AjouterProduit() {
                         />
                       )
                     })}
-                  </div>
-                </div>
-              </div>
-            </Section>
-
-            <Section title="Mix & Match">
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Suggestion mannequin</p>
-                    <p className="text-lg font-bold text-slate-800">
-                      {getMixMatchGenderLabel(mixMatchSuggestions.gender)}
-                    </p>
-                    <p className="text-xs text-slate-500">Déduit depuis la catégorie racine sélectionnée.</p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Suggestion placement</p>
-                    <p className="text-lg font-bold text-slate-800">
-                      {getMixMatchRoleLabel(mixMatchSuggestions.role)}
-                    </p>
-                    <p className="text-xs text-slate-500">Déduit depuis la sous-catégorie. Robe et combinaison deviennent une pièce unique.</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-4">
-                  <div>
-                    <p className="text-sm font-bold text-slate-800">Activer sur le configurateur</p>
-                    <p className="text-xs text-slate-500">Si désactivé, le produit n'apparaît pas dans l'expérience mannequin.</p>
-                  </div>
-                  <Toggle checked={mixMatchEnabled} onChange={setMixMatchEnabled} />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div>
-                    <Label>Mannequin</Label>
-                    <CustomSelect value={mixMatchGender} onChange={setMixMatchGender} options={MIX_MATCH_GENDER_OPTIONS} />
-                  </div>
-                  <div>
-                    <Label>Placement silhouette</Label>
-                    <CustomSelect value={mixMatchRole} onChange={setMixMatchRole} options={MIX_MATCH_ROLE_OPTIONS} />
-                  </div>
-                  <div>
-                    <Label>Image utilisée</Label>
-                    <CustomSelect
-                      value={String(mixMatchImageIndex)}
-                      onChange={(value) => setMixMatchImageIndex(parseInt(value, 10))}
-                      options={[
-                        { value: '0', label: '1re image' },
-                        { value: '1', label: '2e image' },
-                        { value: '2', label: '3e image recommandée' },
-                      ]}
-                    />
                   </div>
                 </div>
               </div>

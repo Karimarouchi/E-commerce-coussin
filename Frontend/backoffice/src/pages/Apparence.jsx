@@ -6,6 +6,7 @@ import { uploadFileFromPc } from '../utils/uploadFile'
 import CustomSelect from '../components/ui/CustomSelect'
 import UploadProgressBar from '../components/ui/UploadProgressBar'
 import HomeContentEditor from './HomeContentEditor'
+import PagesEditor from './PagesEditor'
 import {
   themeFromAppearance,
   invalidateFoPreviewCache,
@@ -220,28 +221,28 @@ function stripNulls(obj) {
 const FONT_OPTIONS = [
   'Public Sans', 'Inter', 'Poppins', 'Montserrat', 'DM Sans',
   'Space Grotesk', 'Outfit', 'Plus Jakarta Sans', 'Playfair Display',
-  'EB Garamond', 'Manrope',
+  'EB Garamond', 'Manrope', 'Jost', 'Cormorant Garamond', 'Sackers Gothic',
 ]
 
 /* ── Default values ───────────────────────────────────────── */
 const DEFAULTS = {
-  primaryColor: '#004D40',
-  secondaryColor: '#EC5B13',
-  buttonColor: '#004D40',
-  sidebarColor: '#004D40',
-  badgeColor: '#EC5B13',
-  fontPrimary: 'Public Sans',
-  fontSecondary: 'Public Sans',
-  fontSidebar: 'Public Sans',
-  fontButton: 'Public Sans',
-  fontBadge: 'Public Sans',
+  primaryColor: '#803407',
+  secondaryColor: '#935727',
+  buttonColor: '#803407',
+  sidebarColor: '#141414',
+  badgeColor: '#646428',
+  fontPrimary: 'Jost',
+  fontSecondary: 'Jost',
+  fontSidebar: 'Jost',
+  fontButton: 'Jost',
+  fontBadge: 'Jost',
   sidebarStyle: 'Étendu',
   showIcons: true,
   showLogo: true,
-  borderRadius: 12,
+  borderRadius: 8,
   darkMode: false,
   animations: true,
-  brandName: '',
+  brandName: 'Maloo',
   domain: '',
   phone: '',
   email: '',
@@ -257,23 +258,24 @@ const DEFAULTS = {
   logoAlign: 'left',
   favicon: '',
   loader: '',
-  buttonHoverColor: '',
-  buttonTextColor: '#ffffff',
+  buttonHoverColor: '#141414',
+  buttonTextColor: '#F7F3EC',
 }
 
 const FO_DEFAULTS = {
   ...DEFAULTS,
-  primaryColor: '#5E1C08',
-  secondaryColor: '#9E4228',
-  buttonColor: '#7C321C',
-  buttonHoverColor: '#5E1C08',
-  buttonTextColor: '#FFFFFF',
-  badgeColor: '#9E4228',
-  fontPrimary: 'EB Garamond',
-  fontSecondary: 'Manrope',
-  fontButton: 'Manrope',
-  fontBadge: 'Manrope',
-  borderRadius: 4,
+  primaryColor: '#141414',
+  secondaryColor: '#935727',
+  buttonColor: '#935727',
+  buttonHoverColor: '#803407',
+  buttonTextColor: '#F7F3EC',
+  badgeColor: '#646428',
+  fontPrimary: 'Sackers Gothic',
+  fontSecondary: 'Jost',
+  fontButton: 'Sackers Gothic',
+  fontBadge: 'Sackers Gothic',
+  borderRadius: 0,
+  slogan: 'Furniture & Décor',
 }
 
 function sameHex(value, expected) {
@@ -307,13 +309,18 @@ const SCOPE_TABS = [
   { key: 'backoffice', label: 'Back Office', icon: 'admin_panel_settings' },
   { key: 'frontoffice', label: 'Front Office', icon: 'storefront' },
   { key: 'home', label: 'Contenu Accueil', icon: 'home' },
+  { key: 'pages', label: 'Pages', icon: 'web' },
 ]
 
 /* ══════════════════════════════════════════════════════════════
    MAIN COMPONENT
    ══════════════════════════════════════════════════════════════ */
 export default function Apparence() {
-  const [activeScope, setActiveScope] = useState('backoffice')
+  // ?tab=frontoffice|home ouvre directement l'onglet voulu.
+  const [activeScope, setActiveScope] = useState(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab')
+    return SCOPE_TABS.some((t) => t.key === tab) ? tab : 'backoffice'
+  })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -323,7 +330,8 @@ export default function Apparence() {
   const livePreview = useFoPreviewData()
   const current = activeScope === 'backoffice' ? boSettings : foSettings
   const setCurrent = activeScope === 'backoffice' ? setBoSettings : setFoSettings
-  const isHomeTab = activeScope === 'home'
+  // Onglets de contenu : ils ont leur propre formulaire et leur propre enregistrement.
+  const isHomeTab = activeScope === 'home' || activeScope === 'pages'
 
   /* ── Load from API ────────────────────────────────────────── */
   const loadSettings = useCallback(async () => {
@@ -354,7 +362,7 @@ export default function Apparence() {
 
   /* ── Save ─────────────────────────────────────────────────── */
   const handleSave = async () => {
-    if (activeScope === 'home') return
+    if (isHomeTab) return
     setSaving(true)
     try {
       const data = activeScope === 'backoffice' ? boSettings : sanitizeFoPayload(foSettings)
@@ -391,7 +399,7 @@ export default function Apparence() {
 
   /* ── Reset ────────────────────────────────────────────────── */
   const handleReset = async () => {
-    if (activeScope === 'home') return
+    if (isHomeTab) return
     try {
       const res = await appearanceApi.reset(activeScope)
       if (activeScope === 'backoffice') {
@@ -489,7 +497,7 @@ export default function Apparence() {
           </div>
 
           {isHomeTab ? (
-            <HomeContentEditor />
+            activeScope === 'pages' ? <PagesEditor /> : <HomeContentEditor />
           ) : (
           <div className="grid grid-cols-12 gap-8 items-start">
 
@@ -807,7 +815,7 @@ export default function Apparence() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-1">
                       <Label>Nom de la marque</Label>
-                      <Input value={current.brandName || ''} onChange={set('brandName')} placeholder="antigoneagency" />
+                      <Input value={current.brandName || ''} onChange={set('brandName')} placeholder="Maloo" />
                     </div>
                     <div className="space-y-1">
                       <Label>Domaine</Label>

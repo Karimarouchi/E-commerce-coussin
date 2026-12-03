@@ -130,6 +130,30 @@ public class Product {
     @Column(columnDefinition = "TEXT")
     private String sizes;
 
+    // ── Fiche coussin ─────────────────────────────────────────────
+    /** Composition de la housse, ex. "100 % lin lavé". */
+    @Column(columnDefinition = "TEXT")
+    private String matiere;
+
+    /** Garnissage, ex. "Plumes & duvet", "Fibre recyclée", "Housse seule". */
+    private String garnissage;
+
+    /** Carré, Rectangulaire, Rond, Galette, Traversin… */
+    private String forme;
+
+    /** Housse amovible (null = non précisé). */
+    private Boolean dehoussable;
+
+    /** Fermeture, ex. "Zip invisible", "Rabat enveloppe", "Boutons". */
+    private String fermeture;
+
+    /** Conseils d'entretien. */
+    @Column(columnDefinition = "TEXT")
+    private String entretien;
+
+    /** Intérieur, Extérieur, Intérieur & extérieur. */
+    private String utilisation;
+
     // ── Performance label ─────────────────────────────────────────
     private String performance;
 
@@ -148,7 +172,7 @@ public class Product {
     // ── Mix & Match ───────────────────────────────────────────────
     @Builder.Default
     @Column(name = "mix_match_enabled", nullable = false)
-    private boolean mixMatchEnabled = true;
+    private boolean mixMatchEnabled = false;
 
     @Builder.Default
     @Column(name = "mix_match_gender")

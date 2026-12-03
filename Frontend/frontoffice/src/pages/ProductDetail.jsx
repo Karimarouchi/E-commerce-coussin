@@ -1,10 +1,31 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { notifyCart, notifyFavorite } from '../components/ui/Toasts'
 import axios from 'axios'
 import { useCart } from '../context/CartContext'
+import ProductTile from '../components/product/ProductTile'
+import { usePageContent } from '../context/PageContentContext'
+import { useWishlist } from '../context/WishlistContext'
+import {
+  formatDimension,
+  formatPrice,
+  hasValidPrice,
+  isRealPromo,
+  parseColorImages,
+  splitVariantLabel,
+} from '../utils/product'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
+
+/** Which cushion size suits which piece of furniture — replaces the clothing size guide. */
+const DIMENSION_GUIDE = [
+  ['40 × 40 cm', 'Fauteuil, chaise longue, lit d’enfant'],
+  ['45 × 45 cm', 'Le format le plus polyvalent, pour un canapé standard'],
+  ['50 × 50 cm', 'Canapé profond, assise généreuse'],
+  ['60 × 60 cm', 'Tête de lit, grand canapé d’angle, coussin de sol'],
+  ['30 × 50 cm', 'Coussin lombaire, en accent devant les carrés'],
+]
+
 
 function strip(value) {
   return value ? value.replace(/^\//, '') : ''
@@ -14,8 +35,7 @@ function formatRelativeDate(dateStr) {
   if (!dateStr) return ''
   const date = new Date(dateStr)
   if (Number.isNaN(date.getTime())) return ''
-  const diffMs = Date.now() - date.getTime()
-  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  const days = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24))
   if (days < 1) return "Aujourd'hui"
   if (days === 1) return 'Il y a 1 jour'
   if (days < 7) return `Il y a ${days} jours`
@@ -25,31 +45,21 @@ function formatRelativeDate(dateStr) {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-function StarRow({ note, className = '', filledFill = '1' }) {
+function StarRow({ note, className = '' }) {
   const value = Math.max(0, Math.min(5, Number(note) || 0))
   return (
-    <div className={`flex text-[#f5bf22] ${className}`}>
+    <div className={`flex text-on-surface ${className}`} aria-label={`${value} sur 5`}>
       {[1, 2, 3, 4, 5].map((n) => (
         <span
           key={n}
-          className="material-symbols-outlined"
-          style={{ fontVariationSettings: n <= value ? `"FILL" ${filledFill}` : '"FILL" 0' }}
+          className="material-symbols-outlined text-[15px]"
+          style={{ fontVariationSettings: n <= value ? '"FILL" 1' : '"FILL" 0' }}
         >
           star
         </span>
       ))}
     </div>
   )
-}
-
-function parseColorImages(raw) {
-  if (!raw) return {}
-  try {
-    const ci = typeof raw === 'string' ? JSON.parse(raw) : raw
-    return ci && typeof ci === 'object' ? ci : {}
-  } catch {
-    return {}
-  }
 }
 
 function getImagesForColor(colorImagesMap, colorName) {
@@ -62,21 +72,27 @@ function getImagesForColor(colorImagesMap, colorName) {
   return null
 }
 
+/** Colours offered, from "Couleur - Dimension" variants or the colours field. */
 function extractColors(variants, colorsStr) {
   const map = new Map()
   for (const v of variants || []) {
-    const name = v.label?.split(' - ')[0]?.trim()
-    if (name && v.colorSwatch && !map.has(name)) map.set(name, v.colorSwatch)
+    const { color, size } = splitVariantLabel(v.label)
+    // Labels without a dimension part are dimension-only variants, not colours.
+    if (color && size && v.colorSwatch && !map.has(color)) map.set(color, v.colorSwatch)
   }
   if (map.size === 0 && colorsStr) {
     colorsStr.split(',').forEach((c, i) => {
       const name = c.trim()
       if (name && !map.has(name)) {
-        map.set(name, name.startsWith('#') ? name : `hsl(${(i * 47) % 360} 32% 42%)`)
+        map.set(name, name.startsWith('#') ? name : `hsl(${(i * 47) % 360} 22% 52%)`)
       }
     })
   }
   return [...map.entries()].map(([name, swatch]) => ({ name, swatch }))
+}
+
+function normalizeSize(value) {
+  return String(value || '').toLowerCase().replace(/\s|cm/g, '').replace('×', 'x')
 }
 
 function parseDimensions(sizesStr, product) {
@@ -88,33 +104,25 @@ function parseDimensions(sizesStr, product) {
   return []
 }
 
-function isVariantInStock(variants, colorName, sizeName) {
-  if (!variants?.length) return true
-  const v = variants.find((vt) => {
-    const parts = vt.label?.split(' - ')
-    return parts?.[0]?.trim() === colorName && parts?.[1]?.trim() === sizeName
-  })
-  if (!v) {
-    const byColor = variants.find((vt) => vt.label?.split(' - ')[0]?.trim() === colorName)
-    return byColor ? byColor.stock > 0 : true
-  }
-  return v.stock > 0
+function findVariant(variants, colorName, size) {
+  if (!variants?.length) return null
+  const wantSize = normalizeSize(size)
+  return (
+    variants.find((v) => {
+      const p = splitVariantLabel(v.label)
+      return (!colorName || p.color === colorName) && normalizeSize(p.size) === wantSize
+    }) || null
+  )
 }
 
-function formatPrice(value) {
-  return `${Number(value || 0).toLocaleString('fr-TN', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })} DT`
-}
-
-function resolveThumb(p) {
-  if (p.imageUrl) return p.imageUrl
-  const ci = parseColorImages(p.colorImages)
-  for (const arr of Object.values(ci)) {
-    if (Array.isArray(arr) && arr[0]) return arr[0]
-  }
-  return null
+function SpecRow({ label, value }) {
+  if (value == null || value === '') return null
+  return (
+    <div className="grid grid-cols-[140px_1fr] gap-4 py-2.5 border-b border-outline-variant/50 last:border-b-0">
+      <dt className="text-[13px] text-on-surface-variant">{label}</dt>
+      <dd className="text-[13px] text-on-surface">{value}</dd>
+    </div>
+  )
 }
 
 export default function ProductDetail() {
@@ -122,6 +130,9 @@ export default function ProductDetail() {
   const navigate = useNavigate()
   const { addToCart } = useCart()
 
+  const { page: pdp } = usePageContent('produit')
+  const wishlist = useWishlist()
+  const reassurance = (pdp.reassurance || []).filter((r) => String(r?.text || '').trim())
   const [product, setProduct] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -131,6 +142,7 @@ export default function ProductDetail() {
   const [quantity, setQuantity] = useState(1)
   const [similarProducts, setSimilarProducts] = useState([])
   const [reviews, setReviews] = useState([])
+  const [showGuide, setShowGuide] = useState(false)
 
   useEffect(() => {
     setLoading(true)
@@ -143,9 +155,13 @@ export default function ProductDetail() {
     axios
       .get(`${API}/public/products/${slug}`)
       .then((res) => setProduct(res.data))
-      .catch(() => setError('Produit introuvable.'))
+      .catch(() => setError('Ce coussin est introuvable.'))
       .finally(() => setLoading(false))
   }, [slug])
+
+  useEffect(() => {
+    if (product?.nom) document.title = `${product.nom} — Maloo`
+  }, [product?.nom])
 
   useEffect(() => {
     if (!product?.id) return
@@ -161,72 +177,65 @@ export default function ProductDetail() {
     if (!catId) return
     axios
       .get(`${API}/public/products/parent-category/${catId}`)
-      .then((res) => {
-        setSimilarProducts((res.data || []).filter((p) => p.id !== product.id).slice(0, 4))
-      })
+      .then((res) => setSimilarProducts((res.data || []).filter((p) => p.id !== product.id).slice(0, 4)))
       .catch(() => {})
   }, [product])
 
-  const colors = useMemo(
-    () => (product ? extractColors(product.variants, product.colors) : []),
-    [product],
-  )
-  const dimensions = useMemo(
-    () => (product ? parseDimensions(product.sizes, product) : []),
-    [product],
-  )
-  const colorImagesMap = useMemo(
-    () => (product ? parseColorImages(product.colorImages) : {}),
-    [product],
-  )
+  const colors = useMemo(() => (product ? extractColors(product.variants, product.colors) : []), [product])
+  const dimensions = useMemo(() => (product ? parseDimensions(product.sizes, product) : []), [product])
+  const colorImagesMap = useMemo(() => (product ? parseColorImages(product) : {}), [product])
   const selectedColor = colors[selectedColorIdx] || null
 
   const images = useMemo(() => {
-    const overlayIndex = product?.mixMatchEnabled ? (product.mixMatchImageIndex ?? 2) : -1
-    const filterOverlay = (arr) => arr.filter(Boolean).filter((_, i) => i !== overlayIndex)
+    const clean = (arr) => arr.filter(Boolean)
     if (selectedColor) {
       const imgs = getImagesForColor(colorImagesMap, selectedColor.name)
-      if (Array.isArray(imgs) && imgs.length > 0) return filterOverlay(imgs)
+      if (Array.isArray(imgs) && clean(imgs).length > 0) return clean(imgs)
     }
     for (const arr of Object.values(colorImagesMap)) {
-      if (Array.isArray(arr) && arr.length > 0) return filterOverlay(arr)
+      if (Array.isArray(arr) && clean(arr).length > 0) return clean(arr)
     }
     return product?.imageUrl ? [product.imageUrl] : []
   }, [selectedColor, colorImagesMap, product])
 
   useEffect(() => {
-    setSelectedSize(null)
     setActiveImageIdx(0)
   }, [selectedColorIdx])
 
+  // Pre-select the first size in stock so the price shown is a real one.
   useEffect(() => {
-    if (dimensions.length === 1) setSelectedSize(dimensions[0])
-  }, [dimensions])
+    if (!product || !dimensions.length) return
+    const firstAvailable =
+      dimensions.find((d) => {
+        const v = findVariant(product.variants, selectedColor?.name, d)
+        return !v || v.stock > 0
+      }) || dimensions[0]
+    setSelectedSize((current) => (current && dimensions.includes(current) ? current : firstAvailable))
+  }, [product, dimensions, selectedColor])
 
-  const hasPromo =
-    product?.promoActive && product?.promoPrice > 0 && product?.promoPrice < product?.salePrice
-  const displayPrice = hasPromo ? product.promoPrice : product?.salePrice || 0
-  const promoPct = hasPromo
-    ? Math.round(((product.salePrice - product.promoPrice) / product.salePrice) * 100)
-    : 0
+  const promo = isRealPromo(product)
+  const selectedVariant = product ? findVariant(product.variants, selectedColor?.name, selectedSize) : null
+  // A size-specific price wins over the base price; a product-level promo keeps its discount on every size.
+  const basePrice = hasValidPrice(selectedVariant?.price) ? Number(selectedVariant.price) : Number(product?.salePrice || 0)
+  const discount = promo ? Number(product.salePrice) - Number(product.promoPrice) : 0
+  const unitPrice = Math.max(0, basePrice - discount)
+  const promoPct = promo ? Math.round((discount / Number(product.salePrice)) * 100) : 0
 
+  const variantStock = selectedVariant ? Number(selectedVariant.stock) : null
   const inStock =
-    product?.stockStatus !== 'rupture' && (product?.stock == null || product.stock > 0)
+    variantStock != null ? variantStock > 0 : product?.stockStatus !== 'Rupture' && Number(product?.stock ?? 1) > 0
+  const lowStock = inStock && variantStock != null && variantStock <= 3
 
-  const canAdd =
-    (!colors.length || selectedColor) &&
-    (!dimensions.length || selectedSize) &&
-    inStock
+  const canAdd = (!colors.length || selectedColor) && (!dimensions.length || selectedSize) && inStock && unitPrice > 0
 
   const reviewStats = useMemo(() => {
     if (!reviews.length) return null
     const total = reviews.length
-    const sum = reviews.reduce((acc, r) => acc + (Number(r.note) || 0), 0)
-    const average = sum / total
-    const distribution = [5, 4, 3, 2, 1].map((star) => {
-      const count = reviews.filter((r) => Number(r.note) === star).length
-      return [star, Math.round((count / total) * 100)]
-    })
+    const average = reviews.reduce((acc, r) => acc + (Number(r.note) || 0), 0) / total
+    const distribution = [5, 4, 3, 2, 1].map((star) => [
+      star,
+      Math.round((reviews.filter((r) => Number(r.note) === star).length / total) * 100),
+    ])
     return { total, average, distribution }
   }, [reviews])
 
@@ -236,454 +245,471 @@ export default function ProductDetail() {
       ? `/produits/${strip(product.categorySlug)}`
       : '/produits'
 
-  const collectionLabel = (
-    product?.collections?.split(',')[0]?.trim() ||
-    product?.parentCategoryNom ||
-    product?.categoryNom ||
-    'Collection Signature'
-  ).toUpperCase()
+  const collectionLabel =
+    product?.collections?.split(',')[0]?.trim() || product?.parentCategoryNom || product?.categoryNom || ''
+
+  const keyFacts = [
+    product?.matiere && { label: 'Matière', value: product.matiere },
+    product?.garnissage && { label: 'Garnissage', value: product.garnissage },
+    product?.dehoussable != null && { label: 'Housse', value: product.dehoussable ? 'Déhoussable' : 'Fixe' },
+  ].filter(Boolean)
 
   const handleAddToCart = () => {
-    if (!product || !canAdd) return
+    if (!product || !canAdd) return false
     addToCart(
       product,
       selectedColor?.name || 'Standard',
-      selectedSize || 'Standard',
-      displayPrice,
+      selectedSize ? formatDimension(selectedSize) : 'Standard',
+      unitPrice,
       images[activeImageIdx] || product.imageUrl || '',
       quantity,
     )
-    toast.success(`${product.nom} ajouté au panier`)
-  }
-
-  const goPrevImage = () => {
-    if (images.length < 2) return
-    setActiveImageIdx((i) => (i - 1 + images.length) % images.length)
-  }
-  const goNextImage = () => {
-    if (images.length < 2) return
-    setActiveImageIdx((i) => (i + 1) % images.length)
+    notifyCart(product, {
+      image: images[activeImageIdx] || product.imageUrl || '',
+      detail: [
+        selectedColor?.name && selectedColor.name !== 'Standard' ? selectedColor.name : null,
+        selectedSize ? formatDimension(selectedSize) : null,
+        quantity > 1 ? `× ${quantity}` : null,
+      ].filter(Boolean).join(' · '),
+    })
+    return true
   }
 
   if (loading) {
     return (
-      <main className="max-w-container-max mx-auto px-4 md:px-10 py-8 min-h-[40vh] flex items-center justify-center">
-        <span className="material-symbols-outlined text-3xl text-primary animate-spin">autorenew</span>
+      <main className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin py-24 min-h-[50vh] flex items-center justify-center">
+        <span className="maloo-eyebrow">Chargement…</span>
       </main>
     )
   }
 
   if (error || !product) {
     return (
-      <main className="max-w-container-max mx-auto px-4 md:px-10 py-16 flex flex-col items-center gap-4">
-        <p className="text-on-surface-variant">{error || 'Produit introuvable.'}</p>
-        <Link to="/produits" className="text-primary underline">Retour à la boutique</Link>
+      <main className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin py-32 flex flex-col items-center gap-6 text-center">
+        <p className="maloo-display text-[36px]">{error || 'Ce coussin est introuvable.'}</p>
+        <Link to="/produits" className="maloo-link">
+          Retour à la boutique
+        </Link>
       </main>
     )
   }
 
+  const activeImage = images[activeImageIdx] || images[0]
+
   return (
-    <main className="max-w-container-max mx-auto px-4 md:px-10 py-8 bg-surface text-on-surface">
-      {/* Breadcrumb — exact Stitch */}
-      <nav aria-label="Breadcrumb" className="flex items-center space-x-2 text-caption mb-12 flex-wrap">
-        <Link className="text-on-surface-variant hover:text-primary" to="/">Accueil</Link>
-        <span className="text-outline-variant">/</span>
-        <Link className="text-on-surface-variant hover:text-primary" to="/produits">Boutique</Link>
-        {product.categoryNom && (
-          <>
-            <span className="text-outline-variant">/</span>
-            <Link className="text-on-surface-variant hover:text-primary" to={categoryPath}>
-              {product.categoryNom}
-            </Link>
-          </>
-        )}
-        <span className="text-outline-variant">/</span>
-        <span className="text-primary font-bold">{product.nom}</span>
-      </nav>
+    <main className="bg-surface text-on-surface">
+      <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin pt-8 pb-24">
+        {/* Breadcrumb */}
+        <nav aria-label="Fil d'Ariane" className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.2em] mb-10 flex-wrap text-on-surface-variant">
+          <Link className="hover:text-on-surface" to="/">Accueil</Link>
+          <span>/</span>
+          <Link className="hover:text-on-surface" to="/produits">Boutique</Link>
+          {product.categoryNom && (
+            <>
+              <span>/</span>
+              <Link className="hover:text-on-surface" to={categoryPath}>{product.categoryNom}</Link>
+            </>
+          )}
+          <span>/</span>
+          <span className="text-on-surface">{product.nom}</span>
+        </nav>
 
-      {/* Product Grid — exact Stitch: 54% / 46% */}
-      <div className="grid grid-cols-1 lg:grid-cols-[54%_46%] gap-12 items-start">
-        {/* Gallery */}
-        <div className="flex gap-4 md:gap-6 lg:sticky lg:top-28">
-          {/* Vertical Thumbnails */}
-          <div className="hidden md:flex flex-col gap-4 overflow-y-auto max-h-[520px] product-gallery pr-2">
-            {(images.length > 0 ? images : [null]).map((src, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setActiveImageIdx(i)}
-                className={`w-[68px] h-[76px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 flex-shrink-0 ${
-                  activeImageIdx === i
-                    ? 'active-thumb border-2 border-primary'
-                    : 'border border-outline-variant hover:border-primary'
-                }`}
-              >
-                {src ? (
-                  <img src={src} alt="" className="w-full h-full object-cover" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          {/* ── Gallery ── */}
+          <div className="lg:col-span-7 flex gap-4 lg:sticky lg:top-32">
+            {images.length > 1 && (
+              <div className="hidden md:flex flex-col gap-3 w-[76px] shrink-0">
+                {images.map((src, i) => (
+                  <button
+                    key={src + i}
+                    type="button"
+                    onClick={() => setActiveImageIdx(i)}
+                    aria-label={`Image ${i + 1}`}
+                    className={`aspect-[4/5] overflow-hidden bg-surface-container transition-opacity ${
+                      activeImageIdx === i ? 'active-thumb' : 'opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={src} alt="" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="relative flex-1 bg-surface-container overflow-hidden group">
+              <div className="aspect-[4/5] w-full">
+                {activeImage ? (
+                  <img
+                    key={activeImage}
+                    src={activeImage}
+                    alt={product.nom}
+                    className="w-full h-full object-cover hero-fade"
+                  />
                 ) : (
-                  <div className="w-full h-full bg-surface-container" />
+                  <div className="w-full h-full flex items-center justify-center">
+                    <span className="material-symbols-outlined text-5xl text-outline">weekend</span>
+                  </div>
                 )}
-              </button>
-            ))}
-          </div>
-
-          {/* Main Image — aspect-square like Stitch */}
-          <div className="relative flex-1 bg-surface-container-low rounded-lg overflow-hidden group">
-            {product.badgeNouveau && (
-              <span className="absolute top-4 left-4 bg-secondary text-on-secondary px-3 py-1 rounded-full text-label-md z-10 font-label">
-                Nouveau
-              </span>
-            )}
-            {!product.badgeNouveau && hasPromo && (
-              <span className="absolute top-4 left-4 bg-primary text-on-primary px-3 py-1 rounded-full text-label-md z-10 font-label">
-                Promo
-              </span>
-            )}
-            <div className="aspect-square w-full flex items-center justify-center bg-surface-container-low">
-              {images[activeImageIdx] || images[0] ? (
-                <img
-                  src={images[activeImageIdx] || images[0]}
-                  alt={product.nom}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-              ) : (
-                <span className="material-symbols-outlined text-6xl text-outline">image</span>
+              </div>
+              {(product.badgeNouveau || promo) && (
+                <span className="absolute top-4 left-4 bg-surface/95 px-3 py-1.5 text-[10px] uppercase tracking-[0.22em]">
+                  {product.badgeNouveau ? 'Nouveau' : `−${promoPct} %`}
+                </span>
+              )}
+              {images.length > 1 && (
+                <div className="absolute bottom-4 right-4 flex gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                  {[
+                    ['chevron_left', -1, 'Image précédente'],
+                    ['chevron_right', 1, 'Image suivante'],
+                  ].map(([icon, dir, label]) => (
+                    <button
+                      key={icon}
+                      type="button"
+                      aria-label={label}
+                      onClick={() => setActiveImageIdx((i) => (i + dir + images.length) % images.length)}
+                      className="w-10 h-10 bg-surface/95 flex items-center justify-center hover:bg-surface"
+                    >
+                      <span className="material-symbols-outlined">{icon}</span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
-
-            {images.length > 1 && (
-              <div className="absolute bottom-4 left-0 right-0 px-6 flex justify-between items-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={goPrevImage}
-                    className="bg-white/80 hover:bg-white p-2 rounded-full shadow-sm text-primary transition-colors"
-                  >
-                    <span className="material-symbols-outlined">chevron_left</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={goNextImage}
-                    className="bg-white/80 hover:bg-white p-2 rounded-full shadow-sm text-primary transition-colors"
-                  >
-                    <span className="material-symbols-outlined">chevron_right</span>
-                  </button>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="bg-white/80 hover:bg-white p-2 rounded-full shadow-sm text-primary transition-colors"
-                  >
-                    <span className="material-symbols-outlined">zoom_in</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="bg-white/80 hover:bg-white p-2 rounded-full shadow-sm text-primary transition-colors"
-                  >
-                    <span className="material-symbols-outlined">fullscreen</span>
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
-        </div>
 
-        {/* Info Section — exact Stitch */}
-        <div className="flex flex-col gap-6">
-          <div>
-            <span className="text-label-md text-on-surface-variant tracking-[0.1em] font-semibold font-label">
-              {collectionLabel}
-            </span>
-            <div className="flex justify-between items-start mt-2 gap-3">
-              <h1 className="text-display-lg-mobile md:text-headline-md font-display text-on-surface">
-                {product.nom}
-              </h1>
-              <button
-                type="button"
-                className="text-primary hover:scale-110 transition-transform shrink-0"
-                aria-label="Favoris"
-              >
-                <span className="material-symbols-outlined text-[28px]">favorite</span>
-              </button>
-            </div>
+          {/* ── Product information ── */}
+          <div className="lg:col-span-5 flex flex-col">
+            {collectionLabel && <span className="maloo-eyebrow mb-4">{collectionLabel}</span>}
+            <h1 className="maloo-display text-[40px] leading-[1.05] lg:text-[48px]">{product.nom}</h1>
+
             {reviewStats && (
-              <div className="flex items-center gap-2 mt-2">
+              <a href="#avis" className="mt-3 flex items-center gap-2 text-[12px] text-on-surface-variant hover:text-on-surface">
                 <StarRow note={Math.round(reviewStats.average)} />
-                <span className="text-label-md text-on-surface-variant font-label">
-                  {reviewStats.average.toFixed(1).replace('.', ',')}/5 ·{' '}
-                  <a className="underline hover:text-primary" href="#avis">
-                    {reviewStats.total} avis
-                  </a>
-                </span>
-              </div>
+                {reviewStats.average.toFixed(1).replace('.', ',')} · {reviewStats.total} avis
+              </a>
             )}
-          </div>
 
-          <div className="flex items-baseline gap-4 flex-wrap">
-            <span className="text-headline-md font-display text-primary font-bold">
-              {formatPrice(displayPrice)}
-            </span>
-            {hasPromo && (
-              <>
-                <span className="text-body-lg font-body text-outline line-through">
-                  {formatPrice(product.salePrice)}
-                </span>
-                <span className="bg-primary-fixed text-on-primary-fixed-variant px-2 py-0.5 rounded text-label-md font-bold font-label">
-                  -{promoPct}%
-                </span>
-              </>
+            <div className="mt-6 flex items-baseline gap-3 flex-wrap">
+              <span className="font-headline text-[30px] font-normal text-on-surface">{formatPrice(unitPrice) || 'Prix sur demande'}</span>
+              {promo && (
+                <>
+                  <span className="text-[15px] text-on-surface-variant line-through">{formatPrice(basePrice)}</span>
+                  <span className="text-[10.5px] uppercase tracking-[0.2em] text-secondary">−{promoPct} %</span>
+                </>
+              )}
+            </div>
+            <p className="mt-1 text-[12px] text-on-surface-variant">TVA incluse · livraison calculée au panier</p>
+
+            {product.description && (
+              <p className="mt-8 font-body-lg text-body-lg text-on-surface-variant">{product.description}</p>
             )}
-          </div>
 
-          {product.description && (
-            <p className="text-[15px] leading-relaxed text-on-surface-variant max-w-prose font-body">
-              {product.description}
-            </p>
-          )}
+            {keyFacts.length > 0 && (
+              <dl className="mt-8 grid grid-cols-3 border-y border-outline-variant/70">
+                {keyFacts.map((f, i) => (
+                  <div key={f.label} className={`py-4 ${i > 0 ? 'pl-4 border-l border-outline-variant/70' : 'pr-4'}`}>
+                    <dt className="text-[9.5px] uppercase tracking-[0.22em] text-on-surface-variant">{f.label}</dt>
+                    <dd className="mt-1.5 text-[13px] leading-snug text-on-surface">{f.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
 
-          {/* Colors */}
-          {colors.length > 0 && (
-            <div className="space-y-3">
-              <p className="text-label-md font-bold text-on-surface font-label">
-                Couleur:{' '}
-                <span className="font-normal text-on-surface-variant">{selectedColor?.name}</span>
-              </p>
-              <div className="flex gap-3">
-                {colors.map((c, i) => {
-                  const active = selectedColorIdx === i
-                  const isLight =
-                    c.swatch?.toLowerCase() === '#ffffff' ||
-                    c.swatch?.toLowerCase() === '#f5f5f0'
-                  return (
+            {/* Colour */}
+            {colors.length > 0 && (
+              <div className="mt-8">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-on-surface-variant">
+                  Coloris <span className="text-on-surface ml-2 normal-case tracking-normal text-[13px]">{selectedColor?.name}</span>
+                </p>
+                <div className="mt-4 flex gap-3">
+                  {colors.map((c, i) => (
                     <button
                       key={c.name}
                       type="button"
                       title={c.name}
+                      aria-label={c.name}
+                      aria-pressed={selectedColorIdx === i}
                       onClick={() => setSelectedColorIdx(i)}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform ${
-                        active
-                          ? 'ring-2 ring-primary ring-offset-2 text-white'
-                          : 'hover:scale-110'
-                      } ${isLight && !active ? 'border border-outline-variant' : ''}`}
-                      style={{ backgroundColor: c.swatch }}
-                    >
-                      {active && (
-                        <span className="material-symbols-outlined text-[16px]">check</span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Sizes / Dimensions */}
-          {dimensions.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <p className="text-label-md font-bold text-on-surface font-label">Taille</p>
-                <button
-                  type="button"
-                  className="text-label-md text-primary hover:underline font-medium font-label"
-                >
-                  Guide des tailles
-                </button>
-              </div>
-              <div className="grid grid-cols-4 gap-2">
-                {dimensions.map((dim) => {
-                  const available =
-                    !selectedColor ||
-                    isVariantInStock(product.variants, selectedColor.name, dim)
-                  const active = selectedSize === dim
-                  return (
-                    <button
-                      key={dim}
-                      type="button"
-                      disabled={!available}
-                      onClick={() => available && setSelectedSize(dim)}
-                      className={`py-3 text-label-md font-label rounded-lg transition-colors ${
-                        !available
-                          ? 'border border-outline-variant/40 text-outline cursor-not-allowed line-through'
-                          : active
-                            ? 'border-2 border-primary bg-primary-fixed/20 text-primary font-bold'
-                            : 'border border-outline-variant text-on-surface-variant hover:border-primary'
+                      className={`w-8 h-8 rounded-full border border-outline-variant transition-transform hover:scale-105 ${
+                        selectedColorIdx === i ? 'pd-color-swatch-active' : ''
                       }`}
-                    >
-                      {dim}
-                    </button>
-                  )
-                })}
+                      style={{ backgroundColor: c.swatch }}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Stock */}
-          <div className={`flex items-center gap-2 ${inStock ? 'text-secondary' : 'text-error'}`}>
-            <span className="material-symbols-outlined text-[20px]">
-              {inStock ? 'check_circle' : 'cancel'}
-            </span>
-            <span className="text-label-md font-label">
-              {inStock
-                ? 'En stock — Expédition sous 24 à 48 h'
-                : 'Rupture de stock'}
-            </span>
-          </div>
+            {/* Dimensions */}
+            {dimensions.length > 0 && (
+              <div className="mt-8">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] uppercase tracking-[0.2em] text-on-surface-variant">Dimensions</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowGuide((v) => !v)}
+                    className="text-[11px] uppercase tracking-[0.16em] text-on-surface underline underline-offset-4 decoration-outline-variant hover:decoration-on-surface"
+                  >
+                    {showGuide ? 'Fermer le guide' : 'Quelle taille choisir ?'}
+                  </button>
+                </div>
+                <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {dimensions.map((dim) => {
+                    const v = findVariant(product.variants, selectedColor?.name, dim)
+                    const available = !v || v.stock > 0
+                    const active = selectedSize === dim
+                    const price = hasValidPrice(v?.price) ? Number(v.price) - discount : null
+                    return (
+                      <button
+                        key={dim}
+                        type="button"
+                        disabled={!available}
+                        onClick={() => available && setSelectedSize(dim)}
+                        aria-pressed={active}
+                        className={`h-14 px-3 flex flex-col items-center justify-center border transition-colors ${
+                          !available
+                            ? 'border-outline-variant/50 text-outline cursor-not-allowed line-through'
+                            : active
+                              ? 'border-on-surface bg-on-surface text-surface'
+                              : 'border-outline-variant text-on-surface hover:border-on-surface'
+                        }`}
+                      >
+                        <span className="text-[13px]">{formatDimension(dim)}</span>
+                        {price != null && dimensions.length > 1 && (
+                          <span className={`text-[11px] ${active ? 'text-surface/70' : 'text-on-surface-variant'}`}>
+                            {formatPrice(price)}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+                {showGuide && (
+                  <div className="mt-4 bg-surface-container-low border border-outline-variant/60 p-5 maloo-rise">
+                    <p className="font-headline text-[20px] mb-3">Guide des dimensions</p>
+                    <dl>
+                      {DIMENSION_GUIDE.map(([size, use]) => (
+                        <div key={size} className="grid grid-cols-[100px_1fr] gap-3 py-2 border-b border-outline-variant/50 last:border-b-0 text-[13px]">
+                          <dt className="text-on-surface">{size}</dt>
+                          <dd className="text-on-surface-variant">{use}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p className="mt-3 text-[12px] text-on-surface-variant">
+                      Astuce : associez deux carrés et un lombaire pour un canapé trois places.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
-          {/* CTA */}
-          <div className="flex flex-col gap-3 pt-4">
-            <div className="flex gap-4">
-              <div className="w-[116px] h-[56px] border border-outline-variant rounded-lg flex items-center justify-between px-4 bg-white">
+            {/* Stock */}
+            <p className={`mt-8 flex items-center gap-2 text-[13px] ${inStock ? 'text-on-surface' : 'text-error'}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${inStock ? (lowStock ? 'bg-secondary' : 'bg-tertiary') : 'bg-error'}`} />
+              {!inStock
+                ? 'Épuisé dans cette dimension'
+                : lowStock
+                  ? `Plus que ${variantStock} pièce${variantStock > 1 ? 's' : ''} — expédié sous 24 à 48 h`
+                  : 'En stock — expédié sous 24 à 48 h'}
+            </p>
+
+            {/* Add to cart */}
+            <div className="mt-5 flex gap-3">
+              <div className="h-[52px] w-[120px] border border-outline-variant flex items-center justify-between px-3 shrink-0">
                 <button
                   type="button"
+                  aria-label="Diminuer la quantité"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="text-on-surface-variant hover:text-primary"
+                  className="p-1 text-on-surface-variant hover:text-on-surface"
                 >
-                  <span className="material-symbols-outlined">remove</span>
+                  <span className="material-symbols-outlined text-[18px]">remove</span>
                 </button>
-                <span className="font-bold">{quantity}</span>
+                <span className="text-[14px]" aria-live="polite">{quantity}</span>
                 <button
                   type="button"
-                  onClick={() => setQuantity((q) => q + 1)}
-                  className="text-on-surface-variant hover:text-primary"
+                  aria-label="Augmenter la quantité"
+                  onClick={() => setQuantity((q) => (variantStock != null ? Math.min(variantStock, q + 1) : q + 1))}
+                  className="p-1 text-on-surface-variant hover:text-on-surface"
                 >
-                  <span className="material-symbols-outlined">add</span>
+                  <span className="material-symbols-outlined text-[18px]">add</span>
                 </button>
               </div>
+              <button type="button" disabled={!canAdd} onClick={handleAddToCart} className="maloo-btn flex-1">
+                Ajouter au panier
+              </button>
               <button
                 type="button"
-                disabled={!canAdd}
-                onClick={handleAddToCart}
-                className={`flex-1 h-[56px] bg-primary text-white rounded-lg flex items-center justify-center gap-2 font-bold hover:shadow-lg transition-all active:scale-95 ${
-                  !canAdd ? 'opacity-50 cursor-not-allowed' : ''
+                onClick={() => {
+                  const added = wishlist.toggle(product)
+                  notifyFavorite(product, added, { image: images[activeImageIdx] || product.imageUrl || '' })
+                }}
+                className={`w-[58px] h-[58px] shrink-0 inline-flex items-center justify-center border transition-colors ${
+                  wishlist.has(product.id)
+                    ? 'border-on-surface text-secondary'
+                    : 'border-outline-variant text-on-surface hover:border-on-surface'
                 }`}
+                aria-pressed={wishlist.has(product.id)}
+                aria-label={wishlist.has(product.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                title={wishlist.has(product.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}
               >
-                <span className="material-symbols-outlined">shopping_cart</span>
-                Ajouter au panier
+                <span
+                  className="material-symbols-outlined"
+                  style={{
+                    fontSize: 22,
+                    fontVariationSettings: `'FILL' ${wishlist.has(product.id) ? 1 : 0}, 'wght' 300, 'GRAD' 0, 'opsz' 24`,
+                  }}
+                >
+                  favorite
+                </span>
               </button>
             </div>
             <button
               type="button"
               disabled={!canAdd}
               onClick={() => {
-                handleAddToCart()
-                navigate('/panier')
+                if (handleAddToCart()) navigate('/panier')
               }}
-              className={`w-full h-[56px] border-2 border-primary text-primary rounded-lg font-bold hover:bg-primary/5 transition-all ${
-                !canAdd ? 'opacity-50 cursor-not-allowed' : ''
-              }`}
+              className="maloo-btn-outline mt-3 w-full disabled:opacity-45 disabled:pointer-events-none"
             >
               Acheter maintenant
             </button>
+
+            {reassurance.length > 0 && (
+              <ul className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px] text-on-surface-variant">
+                {reassurance.map((item, i) => (
+                  <li key={`${item.text}-${i}`} className="flex items-center gap-2">
+                    {item.icon && <span className="material-symbols-outlined text-[18px] text-secondary">{item.icon}</span>}
+                    {item.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {/* Details */}
+            <div className="mt-10">
+              <details className="maloo-accordion" open>
+                <summary>
+                  Composition &amp; confection
+                  <span className="material-symbols-outlined">add</span>
+                </summary>
+                <dl className="maloo-accordion__body">
+                  <SpecRow label="Housse" value={product.matiere} />
+                  <SpecRow label="Garnissage" value={product.garnissage} />
+                  <SpecRow label="Forme" value={product.forme} />
+                  <SpecRow
+                    label="Dimensions"
+                    value={dimensions.length ? dimensions.map(formatDimension).join(' · ') : null}
+                  />
+                  <SpecRow label="Fermeture" value={product.fermeture} />
+                  <SpecRow
+                    label="Déhoussable"
+                    value={product.dehoussable == null ? null : product.dehoussable ? 'Oui, housse amovible' : 'Non'}
+                  />
+                  <SpecRow label="Usage" value={product.utilisation} />
+                  <SpecRow label="Poids" value={product.weight > 0 ? `${product.weight} kg` : null} />
+                  <SpecRow label="Référence" value={selectedVariant?.sku || product.sku} />
+                </dl>
+              </details>
+              {(product.entretien || pdp.careText) && (
+              <details className="maloo-accordion">
+                <summary>
+                  Entretien
+                  <span className="material-symbols-outlined">add</span>
+                </summary>
+                <div className="maloo-accordion__body text-[14px] leading-relaxed text-on-surface-variant space-y-3">
+                  {product.entretien && <p>{product.entretien}</p>}
+                  {pdp.careText && <p>{pdp.careText}</p>}
+                </div>
+              </details>
+              )}
+              {(pdp.shippingText || pdp.returnsText) && (
+              <details className="maloo-accordion">
+                <summary>
+                  Livraison &amp; retours
+                  <span className="material-symbols-outlined">add</span>
+                </summary>
+                <div className="maloo-accordion__body text-[14px] leading-relaxed text-on-surface-variant space-y-3">
+                  {pdp.shippingText && <p>{pdp.shippingText}</p>}
+                  {pdp.returnsText && <p>{pdp.returnsText}</p>}
+                </div>
+              </details>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Avis clients — réels uniquement ; masquée s’il n’y en a pas */}
-      {reviewStats && (
-        <section
-          className="mt-20 py-20 border-t border-outline-variant"
-          id="avis"
-        >
-          <h2 className="text-headline-md font-display mb-8">Avis clients</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-            <div className="bg-white p-8 rounded-lg shadow-sm flex flex-col items-center h-fit">
-              <div className="text-[56px] font-display leading-none text-on-surface">
-                {reviewStats.average.toFixed(1)}
-              </div>
-              <StarRow note={Math.round(reviewStats.average)} className="my-2" />
-              <p className="text-label-md text-on-surface-variant mb-6 font-label">
-                Basé sur {reviewStats.total} avis
-              </p>
-              <div className="w-full space-y-2">
-                {reviewStats.distribution.map(([star, pct]) => (
-                  <div key={star} className="flex items-center gap-3">
-                    <span className="text-caption w-4">{star}</span>
-                    <div className="flex-1 h-2 bg-surface-container rounded-full overflow-hidden">
-                      <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
+        {/* ── Reviews ── */}
+        {reviewStats && (
+          <section className="mt-28 pt-20 border-t border-outline-variant/70" id="avis">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+              <div className="lg:col-span-4">
+                <span className="maloo-eyebrow mb-4">Avis clients</span>
+                <p className="maloo-display text-[64px] leading-none">{reviewStats.average.toFixed(1).replace('.', ',')}</p>
+                <StarRow note={Math.round(reviewStats.average)} className="mt-3" />
+                <p className="mt-2 text-[13px] text-on-surface-variant">Basé sur {reviewStats.total} avis</p>
+                <div className="mt-6 space-y-2 max-w-xs">
+                  {reviewStats.distribution.map(([star, pct]) => (
+                    <div key={star} className="flex items-center gap-3 text-[12px] text-on-surface-variant">
+                      <span className="w-3">{star}</span>
+                      <div className="flex-1 h-px bg-outline-variant relative">
+                        <div className="absolute inset-y-[-0.5px] left-0 bg-on-surface" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="w-8 text-right">{pct}%</span>
                     </div>
-                    <span className="text-caption w-6 text-right">{pct}%</span>
-                  </div>
+                  ))}
+                </div>
+                <Link to="/profil" className="maloo-link mt-8">
+                  Donner mon avis
+                </Link>
+              </div>
+              <div className="lg:col-span-8 divide-y divide-outline-variant/70">
+                {reviews.map((review) => (
+                  <article key={review.id} className="py-8 first:pt-0">
+                    <div className="flex justify-between items-start gap-4">
+                      <div>
+                        <p className="font-headline text-[20px]">{review.clientName || 'Client'}</p>
+                        <StarRow note={review.note} className="mt-1" />
+                      </div>
+                      <span className="text-[12px] text-on-surface-variant">{formatRelativeDate(review.createdAt)}</span>
+                    </div>
+                    {review.commentaire && (
+                      <p className="mt-4 font-body-md text-body-md text-on-surface-variant">{review.commentaire}</p>
+                    )}
+                    {review.reponse && (
+                      <p className="mt-4 pl-4 border-l border-secondary text-[14px] text-on-surface">
+                        <span className="block text-[10px] uppercase tracking-[0.22em] text-secondary mb-1">Réponse de Maloo</span>
+                        {review.reponse}
+                      </p>
+                    )}
+                  </article>
                 ))}
               </div>
-              <Link
-                to="/profil"
-                className="mt-8 w-full py-4 border-2 border-primary text-primary font-bold rounded-lg hover:bg-primary hover:text-white transition-all text-center"
-              >
-                Donner mon avis
+            </div>
+          </section>
+        )}
+
+        {/* ── Related ── */}
+        {similarProducts.length > 0 && (
+          <section className="mt-28 pt-20 border-t border-outline-variant/70">
+            <div className="flex items-end justify-between gap-6 mb-12">
+              <div>
+                {pdp.relatedEyebrow && <span className="maloo-eyebrow mb-4">{pdp.relatedEyebrow}</span>}
+                {pdp.relatedTitle && (
+                  <h2 className="maloo-display text-headline-lg-mobile lg:text-headline-lg">{pdp.relatedTitle}</h2>
+                )}
+              </div>
+              <Link to={categoryPath} className="maloo-link">
+                Voir tout
+                <span className="material-symbols-outlined">arrow_forward</span>
               </Link>
             </div>
-
-            <div className="lg:col-span-2 space-y-8">
-              {reviews.map((review) => (
-                <div key={review.id} className="border-b border-outline-variant pb-8">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <p className="font-bold text-on-surface">
-                        {review.clientName || 'Client'}
-                      </p>
-                      <StarRow
-                        note={review.note}
-                        className="scale-75 -ml-2 origin-left"
-                      />
-                    </div>
-                    <span className="text-caption text-on-surface-variant">
-                      {formatRelativeDate(review.createdAt)}
-                    </span>
-                  </div>
-                  {review.commentaire && (
-                    <p className="text-on-surface-variant text-body-md font-body">
-                      {review.commentaire}
-                    </p>
-                  )}
-                  {review.reponse && (
-                    <p className="mt-3 text-body-md text-on-surface bg-surface-container/60 p-4 rounded-lg">
-                      <span className="font-bold text-primary">Réponse Coussin & Co — </span>
-                      {review.reponse}
-                    </p>
-                  )}
-                </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-14 lg:gap-x-8">
+              {similarProducts.map((item) => (
+                <ProductTile key={item.id} product={item} />
               ))}
             </div>
-          </div>
-        </section>
-      )}
-
-      {/* Produits récemment consultés */}
-      {similarProducts.length > 0 && (
-        <section className="mt-20 py-16">
-          <h2 className="text-headline-md font-display mb-8">
-            Produits récemment consultés
-          </h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-            {similarProducts.map((item) => {
-              const thumb = resolveThumb(item)
-              const itemPrice =
-                item.promoActive && item.promoPrice > 0 && item.promoPrice < item.salePrice
-                  ? item.promoPrice
-                  : item.salePrice
-              return (
-                <Link key={item.id} to={`/produit/${item.slug}`} className="group cursor-pointer">
-                  <div className="aspect-square bg-surface-container rounded-lg overflow-hidden mb-4">
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={item.nom}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-outline">
-                        <span className="material-symbols-outlined text-4xl">image</span>
-                      </div>
-                    )}
-                  </div>
-                  <h3 className="text-label-md font-bold font-label">{item.nom}</h3>
-                  <p className="text-on-surface-variant font-medium">{formatPrice(itemPrice)}</p>
-                </Link>
-              )
-            })}
-          </div>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
     </main>
   )
 }

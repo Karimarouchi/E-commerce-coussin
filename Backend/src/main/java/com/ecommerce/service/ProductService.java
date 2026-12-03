@@ -235,6 +235,13 @@ public class ProductService {
                 .specificFees(request.isSpecificFees())
                 .colors(request.getColors())
                 .sizes(request.getSizes())
+                .matiere(trimToNull(request.getMatiere()))
+                .garnissage(trimToNull(request.getGarnissage()))
+                .forme(trimToNull(request.getForme()))
+                .dehoussable(request.getDehoussable())
+                .fermeture(trimToNull(request.getFermeture()))
+                .entretien(trimToNull(request.getEntretien()))
+                .utilisation(trimToNull(request.getUtilisation()))
                 .performance(request.getPerformance())
                 .imageUrl(resolveImageUrl(request.getImageUrl(), request.getColorImages()))
                 .colorImages(request.getColorImages())
@@ -312,6 +319,13 @@ public class ProductService {
         product.setSpecificFees(request.isSpecificFees());
         product.setColors(request.getColors());
         product.setSizes(request.getSizes());
+        product.setMatiere(trimToNull(request.getMatiere()));
+        product.setGarnissage(trimToNull(request.getGarnissage()));
+        product.setForme(trimToNull(request.getForme()));
+        product.setDehoussable(request.getDehoussable());
+        product.setFermeture(trimToNull(request.getFermeture()));
+        product.setEntretien(trimToNull(request.getEntretien()));
+        product.setUtilisation(trimToNull(request.getUtilisation()));
         product.setPerformance(request.getPerformance());
         product.setColorImages(request.getColorImages());
         product.setImageUrl(resolveImageUrl(request.getImageUrl(), request.getColorImages()));
@@ -404,6 +418,12 @@ public class ProductService {
         if (salePrice <= 0)
             return 0;
         return Math.round(((salePrice - costPrice) / salePrice) * 100.0);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private String defaultMixValue(String value) {
@@ -540,6 +560,13 @@ public class ProductService {
                 .specificFees(p.isSpecificFees())
                 .colors(p.getColors())
                 .sizes(p.getSizes())
+                .matiere(p.getMatiere())
+                .garnissage(p.getGarnissage())
+                .forme(p.getForme())
+                .dehoussable(p.getDehoussable())
+                .fermeture(p.getFermeture())
+                .entretien(p.getEntretien())
+                .utilisation(p.getUtilisation())
                 .performance(p.getPerformance())
                 .imageUrl(p.getImageUrl())
                 .colorImages(p.getColorImages())

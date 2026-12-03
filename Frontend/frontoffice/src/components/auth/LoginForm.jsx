@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import apiClient, { scheduleAutoLogout } from '../../api/apiClient'
 import { BACKOFFICE_URL } from '../../config'
-import { useFoAppearance } from '../../context/AppearanceContext'
+import { MALOO, useFoAppearance } from '../../context/AppearanceContext'
 
 export default function LoginForm({ onSwitch }) {
   const navigate = useNavigate()
@@ -53,17 +53,11 @@ export default function LoginForm({ onSwitch }) {
           className="inline-block mb-2 transition-transform hover:scale-105 duration-300"
           aria-label="Accueil"
         >
-          {logoMain ? (
-            <img
-              src={logoMain}
-              alt={brandName || 'Coussin & Co'}
-              className="mx-auto h-12 w-auto max-w-[220px] object-contain"
-            />
-          ) : (
-            <span className="font-headline text-headline-sm text-primary">
-              Coussin &amp; Co
-            </span>
-          )}
+          <img
+            src={logoMain || MALOO.logoDark}
+            alt={brandName || MALOO.brandName}
+            className="mx-auto h-14 w-auto max-w-[220px] object-contain"
+          />
         </Link>
       </div>
 
@@ -152,7 +146,7 @@ export default function LoginForm({ onSwitch }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full flex justify-center py-4 px-8 border border-transparent rounded-xl shadow-sm font-label text-label-md text-on-primary bg-primary hover:bg-primary-container hover:shadow-md hover:scale-[1.01] transition-all duration-200 disabled:opacity-50 disabled:hover:scale-100"
+            className="w-full flex justify-center py-4 px-8 border border-transparent rounded font-label text-label-md uppercase text-on-primary bg-btn hover:bg-brand-dark transition-all duration-200 disabled:opacity-50 disabled:hover:scale-100"
           >
             {loading ? 'Connexion...' : 'Se connecter'}
           </button>
@@ -161,7 +155,7 @@ export default function LoginForm({ onSwitch }) {
 
       <div className="mt-8 text-center">
         <p className="font-body text-caption text-on-surface-variant">
-          Nouveau chez Coussin &amp; Co ?{' '}
+          Nouveau chez {brandName || MALOO.brandName} ?{' '}
           <button
             type="button"
             onClick={onSwitch}

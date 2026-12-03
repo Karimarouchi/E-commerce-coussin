@@ -24,7 +24,7 @@ public class BannerService {
     // ── Admin: get all ────────────────────────────────────────────────────────
     @Transactional(readOnly = true)
     public List<BannerResponse> getAll() {
-        return bannerRepository.findAllByOrderByOrdreAscPrioriteAsc()
+        return bannerRepository.findAllByOrderByPrioriteAscOrdreAscIdAsc()
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 

@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { ToastContainer } from 'react-toastify'
+import { ToastContainer, Slide } from 'react-toastify'
+import { ToastClose, ToastIcon } from './components/ui/Toasts'
 import { useEffect } from 'react'
 import 'react-toastify/dist/ReactToastify.css'
 
@@ -68,7 +69,17 @@ function App() {
 
   return (
     <BrowserRouter>
-      <ToastContainer position="top-right" autoClose={3000} />
+      <ToastContainer
+        position="bottom-right"
+        autoClose={3200}
+        transition={Slide}
+        icon={ToastIcon}
+        closeButton={ToastClose}
+        newestOnTop
+        limit={4}
+        pauseOnFocusLoss={false}
+        className="bo-toasts"
+      />
       <Routes>
         {/* Auth callback pour recevoir les tokens depuis le Front Office */}
         <Route path="/auth-callback" element={<AuthCallback />} />

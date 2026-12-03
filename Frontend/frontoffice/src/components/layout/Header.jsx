@@ -1,43 +1,214 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { BACKOFFICE_URL } from '../../config'
 import { useState, useRef, useEffect } from 'react'
-import axios from 'axios'
-import { useFoAppearance } from '../../context/AppearanceContext'
-import { useHomeContent } from '../../context/HomeContentContext'
+import { MALOO, useFoAppearance } from '../../context/AppearanceContext'
 import { useCart } from '../../context/CartContext'
+import { useHomeContent } from '../../context/HomeContentContext'
+import { useWishlist } from '../../context/WishlistContext'
 
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
+/* Header TERO : logo à gauche, quelques liens texte à droite.
+   Sur l'accueil il flotte, transparent, au-dessus de l'image du hero. */
 
-function stripSlug(slug) {
-  return String(slug || '').replace(/^\//, '')
+const linkClass = ({ isActive } = {}) =>
+  `font-body text-[16px] tracking-[0.02em] transition-opacity hover:opacity-60 ${
+    isActive ? 'text-on-surface' : 'text-on-surface/85'
+  }`
+
+const iconClass = 'relative inline-flex items-center justify-center w-10 h-10 text-on-surface transition-opacity hover:opacity-60'
+
+function Icon({ name }) {
+  return (
+    <span
+      className="material-symbols-outlined"
+      aria-hidden="true"
+      style={{ fontSize: 26, fontVariationSettings: "'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24" }}
+    >
+      {name}
+    </span>
+  )
 }
 
-/** Sous-catégories visibles dans le menu, renvoyées par /public/categories/menu. */
-function subCategories(cat) {
-  return (cat?.children || []).filter((c) => c && String(c.nom || '').trim() && String(c.slug || '').trim())
+const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
+const PROMO_DISMISS_KEY = 'maloo_promo_dismissed'
+
+const stripSlug = (value) => String(value || '').trim().replace(/^\/+/, '')
+const isVisible = (c) => c && String(c.nom || '').trim() && stripSlug(c.slug) && c.visMenu !== false && (!c.statut || c.statut === 'actif')
+
+let menuRequest = null
+/**
+ * Catégories du menu (cochées « Menu » dans Catégories) et leurs sous-catégories,
+ * dans l'ordre « position menu ». Chargées une seule fois.
+ */
+function useMenuCategories() {
+  const [cats, setCats] = useState([])
+  useEffect(() => {
+    let alive = true
+    if (!menuRequest) {
+      menuRequest = fetch(`${API}/public/categories/menu`)
+        .then((r) => (r.ok ? r.json() : []))
+        .catch(() => [])
+    }
+    menuRequest.then((raw) => {
+      if (!alive) return
+      const list = (Array.isArray(raw) ? raw : raw?.data || [])
+        .filter((c) => isVisible(c) && c.parentId == null)
+        .sort((a, b) => (a.menuPosition ?? 99) - (b.menuPosition ?? 99) || (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+        .map((c) => {
+          const slug = stripSlug(c.slug)
+          return {
+            id: c.id,
+            nom: c.nom,
+            imageUrl: c.imageUrl || null,
+            href: `/produits/${slug}`,
+            children: (c.children || [])
+              .filter(isVisible)
+              .sort((a, b) => (a.menuPosition ?? 99) - (b.menuPosition ?? 99) || (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+              .map((ch) => ({ id: ch.id, nom: ch.nom, href: `/produits/${slug}/${stripSlug(ch.slug)}` })),
+          }
+        })
+      setCats(list)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return cats
+}
+
+/** Panneau « Boutique » : une colonne par catégorie, ses sous-catégories dessous, une image à droite. */
+function ShopMenu({ categories, onEnter, onClose }) {
+  const feature = categories.find((c) => c.imageUrl)
+  return (
+    <div
+      className="absolute inset-x-0 top-full bg-surface border-y border-outline-variant/60 shadow-[0_30px_60px_-40px_rgba(20,20,20,0.35)] maloo-menu-in"
+      onMouseEnter={onEnter}
+    >
+      <div className="max-w-[1440px] mx-auto px-6 lg:px-20 py-10 lg:py-12 grid grid-cols-12 gap-10">
+        <div className={`${feature ? 'col-span-8 grid-cols-3' : 'col-span-12 grid-cols-4'} grid gap-x-10 gap-y-10 content-start`}>
+          <div>
+            <Link to="/produits" onClick={onClose} className="font-headline text-[15px] tracking-[0.02em] text-on-surface hover:opacity-60 transition-opacity">
+              Toute la boutique
+            </Link>
+          </div>
+          {categories.map((cat) => (
+            <div key={cat.id}>
+              <Link to={cat.href} onClick={onClose} className="font-headline text-[15px] tracking-[0.02em] text-on-surface hover:opacity-60 transition-opacity">
+                {cat.nom}
+              </Link>
+              {cat.children.length > 0 && (
+                <ul className="mt-4 space-y-3">
+                  {cat.children.map((ch) => (
+                    <li key={ch.id}>
+                      <Link to={ch.href} onClick={onClose} className="text-[15px] text-on-surface-variant hover:text-on-surface transition-colors">
+                        {ch.nom}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+        {feature && (
+          <Link to={feature.href} onClick={onClose} className="col-span-4 group block">
+            <div className="relative aspect-[4/3] overflow-hidden bg-[#ECE6DC]">
+              <img src={feature.imageUrl} alt={feature.nom} className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.04]" />
+            </div>
+            <span className="mt-4 maloo-link">
+              {feature.nom}
+              <span className="material-symbols-outlined">arrow_forward</span>
+            </span>
+          </Link>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Barre d'annonce (code promo, livraison offerte…) — texte « Barre promo » de Contenu Accueil.
+ * Masquée si le texte est vide ; le visiteur peut la fermer pour la session
+ * (elle revient si le texte change).
+ */
+function PromoBar() {
+  const { content } = useHomeContent()
+  const message = String(content?.promoBarText || '').trim()
+  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem(PROMO_DISMISS_KEY))
+  if (!message || dismissed === message) return null
+  return (
+    <div className="relative bg-primary text-[#F7F3EC]">
+      <p className="max-w-[1440px] mx-auto px-12 py-2.5 text-center font-label text-[10px] sm:text-[11px] uppercase tracking-[0.24em] leading-relaxed">
+        {message}
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          sessionStorage.setItem(PROMO_DISMISS_KEY, message)
+          setDismissed(message)
+        }}
+        className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 p-1 opacity-70 hover:opacity-100 transition-opacity"
+        aria-label="Fermer l’annonce"
+      >
+        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span>
+      </button>
+    </div>
+  )
+}
+
+/** Icône + pastille du nombre d'articles (sac du panier, cœur des favoris). */
+function CartIcon({ count, name = 'shopping_bag' }) {
+  return (
+    <>
+      <Icon name={name} />
+      {count > 0 && (
+        <span
+          className="absolute top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-btn text-[10px] leading-[18px] text-center font-body"
+          style={{ color: 'rgb(var(--fo-btn-text))' }}
+        >
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </>
+  )
 }
 
 export default function Header() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { itemCount } = useCart()
-  const { brandName, logoNavbar, logoMain, logoScale, logoAlign } = useFoAppearance()
-  const { content } = useHomeContent()
+  const { count: favoriteCount } = useWishlist()
+  const favoritesLabel = `Favoris${favoriteCount ? ` (${favoriteCount})` : ''}`
+  const { brandName, logoNavbar, logoMain, logoScale } = useFoAppearance()
 
   const [showMenu, setShowMenu] = useState(false)
   const [showNav, setShowNav] = useState(false)
+  const [shopOpen, setShopOpen] = useState(false)
+  const [mobileShopOpen, setMobileShopOpen] = useState(false)
   const menuRef = useRef(null)
-  const user = JSON.parse(localStorage.getItem('user') || 'null')
-  const [categories, setCategories] = useState([])
+  const closeTimer = useRef(null)
+  const menuCategories = useMenuCategories()
+
+  const openShop = () => {
+    clearTimeout(closeTimer.current)
+    if (menuCategories.length) setShopOpen(true)
+  }
+  const closeShopSoon = () => {
+    clearTimeout(closeTimer.current)
+    closeTimer.current = setTimeout(() => setShopOpen(false), 140)
+  }
+  const closeShop = () => {
+    clearTimeout(closeTimer.current)
+    setShopOpen(false)
+  }
 
   useEffect(() => {
-    axios
-      .get(`${API}/public/categories/menu`)
-      .then((res) => {
-        const list = Array.isArray(res.data) ? res.data : []
-        setCategories(list)
-      })
-      .catch(() => {})
-  }, [])
+    if (!shopOpen) return
+    const onKey = (e) => e.key === 'Escape' && closeShop()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [shopOpen])
+  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  const overlay = pathname === '/'
 
   useEffect(() => {
     const handleClick = (e) => {
@@ -54,6 +225,13 @@ export default function Header() {
     }
   }, [showNav])
 
+  useEffect(() => {
+    setShowNav(false)
+    setShowMenu(false)
+    setShopOpen(false)
+    setMobileShopOpen(false)
+  }, [pathname])
+
   const handleLogout = () => {
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
@@ -62,164 +240,88 @@ export default function Header() {
     navigate('/login')
   }
 
-  const brand = brandName || ''
-  const logo = logoNavbar || logoMain
+  const openBackoffice = (e) => {
+    e.preventDefault()
+    setShowMenu(false)
+    const t = localStorage.getItem('accessToken')
+    const r = localStorage.getItem('refreshToken')
+    const u = localStorage.getItem('user')
+    window.location.href =
+      t && r
+        ? `${BACKOFFICE_URL}/auth-callback?accessToken=${encodeURIComponent(t)}&refreshToken=${encodeURIComponent(r)}&user=${encodeURIComponent(u || '')}`
+        : BACKOFFICE_URL
+  }
+
+  const brand = brandName || MALOO.brandName
+  const logo = logoNavbar || logoMain || MALOO.wordmarkDark
   const scale = Math.min(2, Math.max(0.5, Number(logoScale) > 0 ? Number(logoScale) / 100 : 1))
   const logoHeight = Math.round(32 * scale)
-  const promo = String(content?.promoBarText || '').trim()
-
-  const goTo = (path) => {
-    setShowNav(false)
-    navigate(path)
-  }
+  const cartLabel = `Panier${itemCount > 0 ? ` (${itemCount > 99 ? '99+' : itemCount})` : ''}`
 
   return (
     <>
-      <header className="sticky top-0 inset-x-0 z-50 bg-surface/90 backdrop-blur-md shadow-[0_1px_8px_rgba(43,33,30,0.04)]">
-        {promo && (
-          <div className="bg-primary-container text-on-primary py-space-xs px-gutter text-center">
-            <p className="font-label-sm text-label-sm uppercase tracking-widest text-primary-fixed">
-              {promo}
-            </p>
-          </div>
-        )}
-        <div className="h-20 max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin flex items-center justify-between gap-space-md">
-          <Link
-            to="/"
-            className={`flex items-center gap-space-sm min-w-0 ${logoAlign === 'center' ? 'flex-1 justify-center xl:flex-none xl:justify-start' : ''}`}
-          >
-            {logo ? (
-              <img
-                alt={brand || 'Logo'}
-                className="w-auto object-contain max-w-[220px]"
-                style={{ height: `${logoHeight}px` }}
-                src={logo}
-              />
-            ) : (
-              brand && (
-                <span className="font-headline-sm text-headline-sm text-primary truncate">{brand}</span>
-              )
-            )}
+      {/* Accueil : l'annonce et l'en-tête flottent ensemble au-dessus du hero. */}
+      <div className={overlay ? 'absolute top-0 inset-x-0 z-50' : 'contents'}>
+      <PromoBar />
+      <header
+        className={`${
+          overlay
+            ? `relative transition-colors duration-300 ${shopOpen ? 'bg-surface' : 'bg-transparent'}`
+            : 'sticky top-0 bg-surface/95 backdrop-blur-md border-b border-outline-variant/60'
+        } inset-x-0 z-50`}
+        onMouseLeave={closeShopSoon}
+      >
+        <div className="h-[84px] lg:h-[104px] max-w-[1440px] mx-auto px-6 lg:px-20 flex items-center justify-between gap-8">
+          <Link to="/" className="flex items-center shrink-0" aria-label={`${brand} — accueil`}>
+            <img alt={brand} className="w-auto object-contain max-w-[170px]" style={{ height: `${logoHeight}px` }} src={logo} />
           </Link>
 
-          <nav className="hidden xl:flex items-center gap-space-lg">
-            {categories.map((cat) => {
-              const children = subCategories(cat)
-              return (
-                <div key={cat.id || cat.slug} className="relative group">
-                  <Link
-                    to={`/produits/${stripSlug(cat.slug)}`}
-                    className="flex items-center gap-1 font-label-md text-label-md uppercase tracking-wider text-on-surface-variant hover:text-on-surface py-space-xs px-space-sm transition-colors"
-                  >
-                    {cat.nom}
-                    {children.length > 0 && (
-                      <span className="material-symbols-outlined text-[16px] transition-transform duration-200 group-hover:rotate-180">
-                        expand_more
-                      </span>
-                    )}
-                  </Link>
-
-                  {children.length > 0 && (
-                    <div className="absolute left-0 top-full pt-space-xs z-[60] opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 transition-all duration-200">
-                      <div className="min-w-[220px] py-space-sm bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant/40 rounded-xl shadow-lg overflow-hidden">
-                        {children.map((child) => (
-                          <Link
-                            key={child.id || child.slug}
-                            to={`/produits/${stripSlug(child.slug)}`}
-                            className="block px-space-md py-space-xs font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-primary transition-colors"
-                          >
-                            {child.nom}
-                          </Link>
-                        ))}
-                        <div className="mx-space-md my-space-xs border-t border-outline-variant/30" />
-                        <Link
-                          to={`/produits/${stripSlug(cat.slug)}`}
-                          className="flex items-center gap-space-xs px-space-md py-space-xs font-label-sm text-label-sm uppercase tracking-wider text-primary hover:text-primary-container transition-colors"
-                        >
-                          Voir tout {cat.nom}
-                          <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                        </Link>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </nav>
-
-          <div className="flex items-center gap-space-md">
-            <button
-              aria-label="Rechercher"
-              className="p-space-xs text-on-surface-variant hover:text-on-surface transition-colors"
-              type="button"
-              onClick={() => navigate('/produits')}
-            >
-              <span className="material-symbols-outlined text-[22px]">search</span>
-            </button>
-
+          <nav className="hidden md:flex items-center gap-10 lg:gap-14">
+            <div onMouseEnter={openShop} onFocus={openShop} className="flex items-center">
+              <NavLink
+                to="/produits"
+                className={linkClass}
+                aria-haspopup={menuCategories.length ? 'true' : undefined}
+                aria-expanded={menuCategories.length ? shopOpen : undefined}
+              >
+                Boutique
+              </NavLink>
+            </div>
+            <Link to="/#atelier" className={linkClass()} onMouseEnter={closeShopSoon}>
+              Atelier
+            </Link>
+            <div className="flex items-center gap-2 -mr-2" onMouseEnter={closeShopSoon}>
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
-                className="flex items-center p-space-xs text-on-surface-variant hover:text-on-surface"
-                onClick={() => {
-                  if (!user) {
-                    navigate('/login')
-                    return
-                  }
-                  setShowMenu((v) => !v)
-                }}
-                aria-label="Compte"
+                className={iconClass}
+                onClick={() => (user ? setShowMenu((v) => !v) : navigate('/login'))}
+                aria-label={user ? 'Mon compte' : 'Connexion'}
+                title={user ? 'Mon compte' : 'Connexion'}
               >
-                <span className="material-symbols-outlined text-[22px]">person</span>
+                <Icon name="person" />
               </button>
               {showMenu && user && (
-                <div className="absolute right-0 top-full mt-4 w-64 z-[60] bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant/40 rounded-xl shadow-lg overflow-hidden">
-                  <div className="px-5 pt-5 pb-4">
-                    <p className="font-label-sm text-label-sm uppercase tracking-widest text-on-surface-variant mb-1">
-                      Mon compte
-                    </p>
-                    <p className="font-headline-sm text-on-surface leading-none">{user.name}</p>
-                    <p className="text-[10px] text-on-surface-variant mt-1">{user.email}</p>
+                <div className="absolute right-0 top-full mt-6 w-64 z-[60] bg-surface border border-outline-variant/70 shadow-[0_18px_40px_-20px_rgba(20,20,20,0.25)]">
+                  <div className="px-6 pt-6 pb-4">
+                    <p className="maloo-eyebrow mb-3">Mon compte</p>
+                    <p className="font-headline text-[15px] leading-tight text-on-surface">{user.name}</p>
+                    <p className="text-[12px] text-on-surface-variant mt-1">{user.email}</p>
                   </div>
-                  <div className="mx-5 border-t border-outline-variant/30" />
+                  <div className="mx-6 border-t border-outline-variant/60" />
                   <div className="py-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMenu(false)
-                        navigate('/profil')
-                      }}
-                      className="w-full text-left px-5 py-3 font-label-md text-label-md text-on-surface-variant hover:text-primary"
-                    >
+                    <Link to="/profil" className="block px-6 py-3 text-[14px] text-on-surface-variant hover:text-on-surface">
                       Mon profil
-                    </button>
+                    </Link>
                     {user.roleName && user.roleName !== 'CLIENT' && (
-                      <a
-                        href="#"
-                        onClick={(e) => {
-                          e.preventDefault()
-                          setShowMenu(false)
-                          const t = localStorage.getItem('accessToken')
-                          const r = localStorage.getItem('refreshToken')
-                          const u = localStorage.getItem('user')
-                          if (t && r) {
-                            window.location.href = `${BACKOFFICE_URL}/auth-callback?accessToken=${encodeURIComponent(t)}&refreshToken=${encodeURIComponent(r)}&user=${encodeURIComponent(u || '')}`
-                          } else {
-                            window.location.href = BACKOFFICE_URL
-                          }
-                        }}
-                        className="block w-full text-left px-5 py-3 font-label-md text-label-md text-on-surface-variant hover:text-primary"
-                      >
+                      <a href="#" onClick={openBackoffice} className="block px-6 py-3 text-[14px] text-on-surface-variant hover:text-on-surface">
                         Backoffice
                       </a>
                     )}
-                  </div>
-                  <div className="mx-5 border-t border-outline-variant/30" />
-                  <div className="py-2">
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full text-left px-5 py-3 font-label-md text-label-md text-on-surface-variant hover:text-error"
+                      className="w-full text-left px-6 py-3 text-[14px] text-on-surface-variant hover:text-error"
                     >
                       Déconnexion
                     </button>
@@ -227,68 +329,100 @@ export default function Header() {
                 </div>
               )}
             </div>
+            <Link to="/favoris" className={iconClass} aria-label={favoritesLabel} title={favoritesLabel}>
+              <CartIcon name="favorite" count={favoriteCount} />
+            </Link>
+            <Link to="/panier" className={iconClass} aria-label={cartLabel} title={cartLabel}>
+              <CartIcon count={itemCount} />
+            </Link>
+            </div>
+          </nav>
 
+          <div className="flex md:hidden items-center gap-1">
+            <Link to={user ? '/profil' : '/login'} className={iconClass} aria-label={user ? 'Mon compte' : 'Connexion'}>
+              <Icon name="person" />
+            </Link>
+            <Link to="/favoris" className={iconClass} aria-label={favoritesLabel}>
+              <CartIcon name="favorite" count={favoriteCount} />
+            </Link>
+            <Link to="/panier" className={iconClass} aria-label={cartLabel}>
+              <CartIcon count={itemCount} />
+            </Link>
             <button
               type="button"
-              className="relative flex items-center gap-space-xs py-space-xs px-space-sm rounded bg-surface-container hover:bg-surface-container-high transition-colors text-on-surface"
-              onClick={() => navigate('/panier')}
-              aria-label="Panier"
-            >
-              <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
-              {itemCount > 0 && (
-                <span className="absolute -top-1 -right-1 inline-flex items-center justify-center h-4 w-4 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-[9px] font-bold">
-                  {itemCount > 9 ? '9+' : itemCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="xl:hidden p-space-xs text-on-surface-variant hover:text-on-surface"
+              className="p-1 -mr-1 text-on-surface"
               onClick={() => setShowNav((v) => !v)}
               aria-label={showNav ? 'Fermer le menu' : 'Ouvrir le menu'}
             >
-              <span className="material-symbols-outlined text-[28px]">{showNav ? 'close' : 'menu'}</span>
+              <span className="material-symbols-outlined text-[24px] font-light">{showNav ? 'close' : 'menu'}</span>
             </button>
           </div>
         </div>
+        {shopOpen && menuCategories.length > 0 && (
+          <div className="hidden md:block">
+            <ShopMenu categories={menuCategories} onEnter={openShop} onClose={closeShop} />
+          </div>
+        )}
       </header>
+      </div>
 
       {showNav && (
-        <div className="fixed inset-0 z-40 bg-background xl:hidden pt-28">
-          <nav className="max-w-[1440px] mx-auto px-gutter-mobile py-space-lg flex flex-col gap-space-md overflow-y-auto max-h-[calc(100vh-8rem)]">
-            {categories.map((cat) => (
-              <div key={cat.id || cat.slug}>
-                <button
-                  type="button"
-                  onClick={() => goTo(`/produits/${stripSlug(cat.slug)}`)}
-                  className="text-left font-headline-md text-headline-md text-primary"
-                >
-                  {cat.nom}
-                </button>
-                {subCategories(cat).length > 0 && (
-                  <div className="mt-space-sm pl-space-md border-l border-outline-variant/40 flex flex-col gap-space-sm">
-                    {subCategories(cat).map((child) => (
-                      <button
-                        key={child.id || child.slug}
-                        type="button"
-                        onClick={() => goTo(`/produits/${stripSlug(child.slug)}`)}
-                        className="text-left font-label-md text-label-md text-on-surface-variant"
-                      >
-                        {child.nom}
-                      </button>
-                    ))}
-                  </div>
+        <div className="fixed inset-0 z-40 bg-surface md:hidden pt-32 maloo-rise">
+          <nav className="px-6 flex flex-col gap-7 max-h-[calc(100vh-9rem)] overflow-y-auto pb-10">
+            <div>
+              <div className="flex items-center justify-between gap-4">
+                <Link to="/produits" className="maloo-display text-[26px] text-on-surface">
+                  Boutique
+                </Link>
+                {menuCategories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileShopOpen((v) => !v)}
+                    className="p-1 text-on-surface"
+                    aria-expanded={mobileShopOpen}
+                    aria-label="Afficher les catégories"
+                  >
+                    <span className={`material-symbols-outlined transition-transform ${mobileShopOpen ? 'rotate-180' : ''}`}>expand_more</span>
+                  </button>
                 )}
               </div>
+              {mobileShopOpen && (
+                <ul className="mt-5 pl-1 space-y-4 border-l border-outline-variant/70">
+                  {menuCategories.map((cat) => (
+                    <li key={cat.id} className="pl-4">
+                      <Link to={cat.href} className="font-headline text-[16px] text-on-surface">
+                        {cat.nom}
+                      </Link>
+                      {cat.children.length > 0 && (
+                        <ul className="mt-3 space-y-2.5">
+                          {cat.children.map((ch) => (
+                            <li key={ch.id}>
+                              <Link to={ch.href} className="text-[15px] text-on-surface-variant">
+                                {ch.nom}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {[
+              ['/#atelier', 'Atelier'],
+              [user ? '/profil' : '/login', user ? 'Mon compte' : 'Connexion'],
+              ['/panier', cartLabel],
+            ].map(([to, label]) => (
+              <Link key={label} to={to} className="maloo-display text-[26px] text-on-surface">
+                {label}
+              </Link>
             ))}
-            <button
-              type="button"
-              onClick={() => goTo('/produits')}
-              className="text-left font-label-lg text-label-lg uppercase tracking-wider text-on-surface-variant"
-            >
-              Tous les produits
-            </button>
+            {user && (
+              <button type="button" onClick={handleLogout} className="text-left maloo-eyebrow mt-4">
+                Déconnexion
+              </button>
+            )}
           </nav>
         </div>
       )}

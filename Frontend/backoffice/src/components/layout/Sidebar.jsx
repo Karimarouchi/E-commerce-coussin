@@ -164,8 +164,8 @@ function Sidebar() {
       {showLogo && (
       <div className={`px-[10px] py-[5px] flex items-center ${logoAlign === 'center' ? 'justify-center' : ''}`}>
         <img
-          src={logoSrc || '/antigone-logo.webp'}
-          alt={logoSrc ? 'Logo' : 'Antigone Agency'}
+          src={logoSrc || (isDark ? '/brand/maloo-wordmark-creme.png' : '/brand/maloo-wordmark-midnight.png')}
+          alt="Maloo"
           className="w-auto object-contain transition-all duration-200"
           style={{ height: `${36 * logoScale / 100}px`, maxWidth: '200px' }}
         />

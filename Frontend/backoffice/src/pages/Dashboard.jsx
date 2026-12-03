@@ -42,6 +42,7 @@ function TrendChart({ data, dataKey }) {
     const canvas = canvasRef.current
     if (!canvas || !data || data.length === 0) return
     const ctx = canvas.getContext('2d')
+    const brandRgb = (getComputedStyle(document.documentElement).getPropertyValue('--color-brand').trim() || '128 52 7').split(/\s+/).join(', ')
 
     const draw = () => {
       const dpr = window.devicePixelRatio || 1
@@ -88,8 +89,8 @@ function TrendChart({ data, dataKey }) {
 
       // Gradient fill
       const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + chartH)
-      grad.addColorStop(0, 'rgba(0, 91, 61, 0.15)')
-      grad.addColorStop(1, 'rgba(0, 91, 61, 0)')
+      grad.addColorStop(0, `rgba(${brandRgb}, 0.15)`)
+      grad.addColorStop(1, `rgba(${brandRgb}, 0)`)
       ctx.beginPath()
       ctx.moveTo(pad.left, pad.top + chartH)
       values.forEach((v, i) => {
@@ -108,7 +109,7 @@ function TrendChart({ data, dataKey }) {
         const y = pad.top + chartH - (v / maxVal) * chartH
         i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
       })
-      ctx.strokeStyle = '#005b3d'
+      ctx.strokeStyle = `rgb(${brandRgb})`
       ctx.lineWidth = 2.5
       ctx.stroke()
 
@@ -118,7 +119,7 @@ function TrendChart({ data, dataKey }) {
         const y = pad.top + chartH - (v / maxVal) * chartH
         ctx.beginPath()
         ctx.arc(x, y, 3, 0, Math.PI * 2)
-        ctx.fillStyle = '#005b3d'
+        ctx.fillStyle = `rgb(${brandRgb})`
         ctx.fill()
       })
     }

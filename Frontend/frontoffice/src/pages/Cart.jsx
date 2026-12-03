@@ -4,6 +4,7 @@ import CustomSelect from '../components/ui/CustomSelect'
 import { toast } from 'react-toastify'
 import axios from 'axios'
 import { useCart } from '../context/CartContext'
+import { usePageContent } from '../context/PageContentContext'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
 
@@ -37,6 +38,9 @@ const GOUVERNORATS_DATA = [
 
 export default function Cart() {
   const { items, removeFromCart, updateQuantity, clearCart, itemCount } = useCart()
+  // Textes : Apparence → Pages → Panier
+  const { page: cartPage } = usePageContent('panier')
+  const cartTitle = String(cartPage.title || '').trim() || 'Votre panier'
   const navigate = useNavigate()
 
   const [payment, setPayment] = useState('ESPECES_LIVRAISON')
@@ -394,18 +398,17 @@ export default function Cart() {
   if (items.length === 0) {
     return (
       <main className="pt-28 pb-16 px-6 md:px-12 max-w-[1400px] mx-auto min-h-screen">
-        <h1 className="font-headline font-black text-2xl tracking-tighter mb-10 uppercase">
-          Votre Panier
-        </h1>
-        <div className="text-center py-32">
-          <span className="material-symbols-outlined text-6xl text-neutral-300 mb-6 block">shopping_bag</span>
-          <p className="font-headline font-bold text-xl uppercase tracking-tight mb-4">Votre panier est vide</p>
-          <Link
-            to="/"
-            className="inline-block fo-btn px-10 py-4 font-bold tracking-[0.1em] text-[12px] uppercase"
-          >
-            Continuer vos achats
-          </Link>
+        <h1 className="maloo-display text-[34px] lg:text-[44px] mb-10">{cartTitle}</h1>
+        <div className="flex flex-col items-center text-center py-24 lg:py-32">
+          <span className="material-symbols-outlined text-on-surface-variant/60 mb-8" style={{ fontSize: 44 }}>shopping_bag</span>
+          {cartPage.emptyTitle && <p className="maloo-display text-[26px] lg:text-[32px] mb-4">{cartPage.emptyTitle}</p>}
+          {cartPage.emptyText && <p className="maloo-lede max-w-[420px] mb-10">{cartPage.emptyText}</p>}
+          {cartPage.emptyCta && (
+            <Link to={cartPage.emptyCtaLink || '/produits'} className="maloo-btn">
+              {cartPage.emptyCta}
+              <span className="material-symbols-outlined">arrow_forward</span>
+            </Link>
+          )}
         </div>
       </main>
     )
@@ -416,9 +419,7 @@ export default function Cart() {
 
   return (
     <main className="pt-28 pb-16 px-6 md:px-12 max-w-[1400px] mx-auto min-h-screen">
-      <h1 className="font-headline font-black text-2xl tracking-tighter mb-10 uppercase">
-        Votre Panier
-      </h1>
+      <h1 className="maloo-display text-[34px] lg:text-[44px] mb-10">{cartTitle}</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         {/* Left column */}
@@ -448,7 +449,7 @@ export default function Cart() {
                           {item.nom}
                         </Link>
                         <p className="text-xs text-secondary mt-1 font-label tracking-wider uppercase">
-                          Taille: {item.size} | {item.color}
+                          {[item.size, item.color].filter((v) => v && v !== 'Standard').join(' · ')}
                         </p>
                       </div>
                       <p className="font-headline font-bold text-sm tracking-tight">{fmt(item.price * item.quantity)}</p>
@@ -694,6 +695,12 @@ export default function Cart() {
                 ? (submitting ? 'Traitement…' : 'Passer la commande')
                 : 'Se connecter pour commander'}
             </button>
+
+            {String(cartPage.note || '').trim() && (
+              <p className="mt-6 px-4 py-3 border border-outline-variant/70 text-[12px] text-on-surface-variant text-center leading-relaxed">
+                {cartPage.note}
+              </p>
+            )}
 
             <p className="text-[10px] text-neutral-400 text-center mt-4 leading-relaxed">
               En passant votre commande, vous acceptez nos conditions générales de vente.

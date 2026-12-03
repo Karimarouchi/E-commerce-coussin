@@ -58,6 +58,15 @@ public class ProductRequest {
     private String colors;
     private String sizes;
 
+    // Fiche coussin
+    private String matiere;
+    private String garnissage;
+    private String forme;
+    private Boolean dehoussable;
+    private String fermeture;
+    private String entretien;
+    private String utilisation;
+
     // Performance
     private String performance;
 
@@ -71,7 +80,7 @@ public class ProductRequest {
     private String upsellTags;
 
     // Mix & Match
-    private boolean mixMatchEnabled = true;
+    private boolean mixMatchEnabled = false;
     private String mixMatchGender = "auto";
     private String mixMatchRole = "auto";
     private int mixMatchImageIndex = 2;

@@ -25,7 +25,7 @@ const DEFAULTS = {
   fontSecondary: '',
   fontButton: '',
   fontBadge: '',
-  borderRadius: 4,
+  borderRadius: 0,
   animations: true,
   logoScale: 100,
   logoAlign: 'left',
@@ -35,25 +35,48 @@ function sameHex(value, expected) {
   return String(value || '').trim().toUpperCase() === expected
 }
 
+/** Maloo brand defaults — used when the Apparence settings leave a field empty. */
+export const MALOO = {
+  brandName: 'Maloo',
+  slogan: 'Furniture & Décor',
+  logoDark: '/brand/maloo-logo-midnight.png',
+  logoLight: '/brand/maloo-logo-creme.png',
+  wordmarkDark: '/brand/maloo-wordmark-midnight.png',
+  wordmarkLight: '/brand/maloo-wordmark-creme.png',
+  lockupRust: '/brand/maloo-lockup-rust.png',
+  markRust: '/brand/maloo-mark-rust.png',
+  markCreme: '/brand/maloo-mark-creme.png',
+  favicon: '/brand/favicon-32.png',
+  primaryColor: '#141414',
+  secondaryColor: '#935727',
+  buttonColor: '#935727',
+  buttonHoverColor: '#803407',
+  buttonTextColor: '#F7F3EC',
+  badgeColor: '#646428',
+  fontPrimary: 'Sackers Gothic',
+  fontSecondary: 'Jost',
+  fontLabel: 'Sackers Gothic',
+}
+
 function sanitizeFoAppearance(data) {
   const next = { ...data }
   const leaked = sameHex(next.primaryColor, '#004D40') || sameHex(next.buttonColor, '#004D40')
   if (!leaked) return next
-  next.primaryColor = '#5E1C08'
-  next.secondaryColor = '#9E4228'
-  next.buttonColor = '#7C321C'
-  next.buttonHoverColor = '#5E1C08'
-  next.buttonTextColor = '#FFFFFF'
-  next.badgeColor = '#9E4228'
+  next.primaryColor = MALOO.primaryColor
+  next.secondaryColor = MALOO.secondaryColor
+  next.buttonColor = MALOO.buttonColor
+  next.buttonHoverColor = MALOO.buttonHoverColor
+  next.buttonTextColor = MALOO.buttonTextColor
+  next.badgeColor = MALOO.badgeColor
   if (!next.fontPrimary || ['Public Sans', 'Playfair Display'].includes(next.fontPrimary)) {
-    next.fontPrimary = 'EB Garamond'
+    next.fontPrimary = MALOO.fontPrimary
   }
   if (!next.fontSecondary || ['Public Sans', 'Montserrat', 'Poppins'].includes(next.fontSecondary)) {
-    next.fontSecondary = 'Manrope'
+    next.fontSecondary = MALOO.fontSecondary
   }
-  if (!next.fontButton || next.fontButton === 'Public Sans') next.fontButton = 'Manrope'
-  if (!next.fontBadge || next.fontBadge === 'Public Sans') next.fontBadge = 'Manrope'
-  if (Number(next.borderRadius) === 12) next.borderRadius = 4
+  if (!next.fontButton || next.fontButton === 'Public Sans') next.fontButton = MALOO.fontLabel
+  if (!next.fontBadge || next.fontBadge === 'Public Sans') next.fontBadge = MALOO.fontLabel
+  if (Number(next.borderRadius) === 12) next.borderRadius = 0
   return next
 }
 
@@ -71,6 +94,8 @@ const GOOGLE_FONTS = new Set([
   'Playfair Display',
   'EB Garamond',
   'Manrope',
+  'Cormorant Garamond',
+  'Jost',
 ])
 
 function hexToRgb(hex) {
@@ -101,7 +126,7 @@ function applyFavicon(href) {
     link.rel = 'icon'
     document.head.appendChild(link)
   }
-  link.type = href.startsWith('data:image/png')
+  link.type = href.startsWith('data:image/png') || /\.png(\?|$)/i.test(href)
     ? 'image/png'
     : href.startsWith('data:image/svg')
       ? 'image/svg+xml'
@@ -128,7 +153,7 @@ function loadGoogleFonts(fontNames) {
     document.head.appendChild(link)
   }
   const families = unique
-    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:ital,wght@0,400;0,500;0,600;0,700;1,600`)
+    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400`)
     .join('&')
   link.href = `https://fonts.googleapis.com/css2?${families}&display=swap`
 }
@@ -136,13 +161,13 @@ function loadGoogleFonts(fontNames) {
 export function applyFoTheme(data) {
   if (!data) return
 
-  const primary = data.primaryColor || '#5E1C08'
-  const secondary = data.secondaryColor || '#9E4228'
-  const button = data.buttonColor || '#7C321C'
+  const primary = data.primaryColor || MALOO.primaryColor
+  const secondary = data.secondaryColor || MALOO.secondaryColor
+  const button = data.buttonColor || MALOO.buttonColor
   const buttonHover = data.buttonHoverColor || darkenHex(button)
-  const buttonText = data.buttonTextColor || '#FFFFFF'
-  const badge = data.badgeColor || data.secondaryColor || '#9E4228'
-  const primaryContainer = data.buttonColor || '#7C321C'
+  const buttonText = data.buttonTextColor || MALOO.buttonTextColor
+  const badge = data.badgeColor || MALOO.badgeColor
+  const primaryContainer = data.buttonColor || MALOO.buttonColor
 
   setRgbVar('--fo-primary', primary)
   setRgbVar('--fo-primary-container', primaryContainer)
@@ -153,17 +178,18 @@ export function applyFoTheme(data) {
   setRgbVar('--fo-btn-hover', buttonHover)
   setRgbVar('--fo-btn-text', buttonText)
 
-  const headline = data.fontPrimary || 'EB Garamond'
-  const body = data.fontSecondary || data.fontPrimary || 'Manrope'
-  const buttonFont = data.fontButton || body
-  const badgeFont = data.fontBadge || body
+  const headline = data.fontPrimary || MALOO.fontPrimary
+  const body = data.fontSecondary || MALOO.fontSecondary
+  const buttonFont = data.fontButton || MALOO.fontLabel
+  const badgeFont = data.fontBadge || MALOO.fontLabel
+  const stack = (font) => `'${font}', 'Jost', system-ui, sans-serif`
 
-  document.documentElement.style.setProperty('--fo-font-headline', `'${headline}', Georgia, serif`)
-  document.documentElement.style.setProperty('--fo-font-body', `'${body}', system-ui, sans-serif`)
-  document.documentElement.style.setProperty('--fo-font-button', `'${buttonFont}', system-ui, sans-serif`)
-  document.documentElement.style.setProperty('--fo-font-badge', `'${badgeFont}', system-ui, sans-serif`)
+  document.documentElement.style.setProperty('--fo-font-headline', stack(headline))
+  document.documentElement.style.setProperty('--fo-font-body', stack(body))
+  document.documentElement.style.setProperty('--fo-font-button', stack(buttonFont))
+  document.documentElement.style.setProperty('--fo-font-badge', stack(badgeFont))
 
-  const radius = data.borderRadius ?? 4
+  const radius = data.borderRadius ?? 0
   document.documentElement.style.setProperty('--fo-radius', `${radius}px`)
 
   if (data.animations === false) {
@@ -173,11 +199,11 @@ export function applyFoTheme(data) {
   }
 
   loadGoogleFonts([headline, body, buttonFont, badgeFont])
-  applyFavicon(data.favicon)
+  applyFavicon(data.favicon || MALOO.favicon)
 
-  if (data.brandName) {
-    document.title = data.brandName + (data.slogan ? ` — ${data.slogan}` : '')
-  }
+  const brand = data.brandName || MALOO.brandName
+  const slogan = data.slogan || MALOO.slogan
+  document.title = `${brand} — ${slogan}`
 }
 
 const SHARED_FIELDS = ['brandName', 'slogan', 'instagram', 'facebook', 'linkedin', 'whatsapp', 'phone', 'email', 'domain']
@@ -191,6 +217,8 @@ export function AppearanceProvider({ children }) {
       fetch(`${BASE_URL}/public/appearance/backoffice`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]).then(([fo, bo]) => {
       const merged = sanitizeFoAppearance({ ...DEFAULTS, ...(fo || {}) })
+      if (!merged.brandName) merged.brandName = MALOO.brandName
+      if (!merged.slogan) merged.slogan = MALOO.slogan
       if (bo) {
         for (const field of SHARED_FIELDS) {
           if (!merged[field] && bo[field]) merged[field] = bo[field]

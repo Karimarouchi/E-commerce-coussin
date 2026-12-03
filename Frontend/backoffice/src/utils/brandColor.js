@@ -31,11 +31,11 @@ function setColorPair(name, hex) {
  */
 export function applyAllColors(data) {
   if (!data) return
-  const primary = data.primaryColor || '#004D40'
+  const primary = data.primaryColor || '#803407'
   setColorPair('brand', primary)
   setColorPair('btn', data.buttonColor || primary)
   setColorPair('sidebar', data.sidebarColor || primary)
-  setColorPair('badge', data.badgeColor || data.secondaryColor || '#EC5B13')
+  setColorPair('badge', data.badgeColor || data.secondaryColor || '#646428')
 }
 
 /**

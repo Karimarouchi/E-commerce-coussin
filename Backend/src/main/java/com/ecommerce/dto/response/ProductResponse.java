@@ -73,6 +73,15 @@ public class ProductResponse {
     private String colors;
     private String sizes;
 
+    // Fiche coussin
+    private String matiere;
+    private String garnissage;
+    private String forme;
+    private Boolean dehoussable;
+    private String fermeture;
+    private String entretien;
+    private String utilisation;
+
     // Performance
     private String performance;
 

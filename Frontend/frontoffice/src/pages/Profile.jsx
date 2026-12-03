@@ -416,7 +416,7 @@ export default function Profile() {
                                   <div className="flex-1 min-w-0">
                                     <p className="font-bold text-sm truncate">{item.productName}</p>
                                     <p className="text-[11px] text-neutral-500">
-                                      {[item.color && `Couleur: ${item.color}`, item.size && `Taille: ${item.size}`].filter(Boolean).join(' • ')}
+                                      {[item.color && `Couleur: ${item.color}`, item.size && `Dimensions: ${item.size}`].filter(Boolean).join(' • ')}
                                       {' × '}{item.quantity}
                                     </p>
                                   </div>
@@ -675,7 +675,7 @@ export default function Profile() {
                 <div>
                   <p className="font-bold text-sm">{returnModal.item.productName}</p>
                   <p className="text-[11px] text-neutral-500">
-                    {[returnModal.item.color && `Couleur: ${returnModal.item.color}`, returnModal.item.size && `Taille: ${returnModal.item.size}`].filter(Boolean).join(' • ')}
+                    {[returnModal.item.color && `Couleur: ${returnModal.item.color}`, returnModal.item.size && `Dimensions: ${returnModal.item.size}`].filter(Boolean).join(' • ')}
                     {' × '}{returnModal.item.quantity}
                   </p>
                   <p className="font-bold text-sm mt-1">{(returnModal.item.lineTotal || 0).toFixed(2)} DT</p>
@@ -690,7 +690,7 @@ export default function Profile() {
                 <CustomSelect
                   variant="box"
                   options={[
-                    { value: 'Taille incorrecte', label: 'Taille incorrecte' },
+                    { value: 'Dimensions inadaptées', label: 'Dimensions inadaptées' },
                     { value: 'Produit défectueux', label: 'Produit défectueux' },
                     { value: 'Non conforme à la description', label: 'Non conforme à la description' },
                     { value: 'Produit endommagé à la réception', label: 'Produit endommagé à la réception' },

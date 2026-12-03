@@ -520,9 +520,13 @@ export default function AjouterBanniere() {
             </div>
             <div className="p-4">
               <div className={previewDevice === 'mobile' ? 'w-44 mx-auto' : 'w-full'}>
-                <FoShopPreview theme={theme} url="localhost:3001">
+                <FoShopPreview theme={theme} url="localhost:3001" overlay>
                   <FoHeroPreview
+                    key={animation}
                     theme={theme}
+                    underHeader
+                    animation={animation}
+                    seconds={Number(dureeSecondes) || 6}
                     eyebrow={homeContent?.heroEyebrow}
                     title={titre}
                     subtitle={sousTitre}

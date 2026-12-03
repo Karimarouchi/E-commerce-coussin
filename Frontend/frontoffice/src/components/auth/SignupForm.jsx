@@ -66,10 +66,10 @@ export default function SignupForm({ onSwitch }) {
     <div className="max-w-sm w-full mx-auto md:mx-0">
       {/* Header */}
       <header className="mb-10">
-        <h2 className="font-headline text-3xl font-black tracking-[-0.03em] uppercase mb-4 text-primary">
+        <h2 className="maloo-display text-[40px] leading-none mb-4">
           Créer un compte
         </h2>
-        <p className="font-body text-sm text-secondary tracking-wide leading-relaxed">
+        <p className="font-body text-sm text-on-surface-variant leading-relaxed">
           Rejoignez l'expérience. Accédez à vos commandes, listes de souhaits et offres exclusives.
         </p>
       </header>

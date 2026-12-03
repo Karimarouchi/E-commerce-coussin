@@ -27,7 +27,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class HomeContentService {
 
-    private static final int MAX_FEATURED = 8;
+    private static final int MAX_FEATURED = 12;
 
     private final HomeContentRepository repository;
     private final ProductService productService;
