@@ -32,7 +32,7 @@ export default function LoginForm({ onSwitch }) {
 
       const redirect = params.get('redirect')
       if (redirect === 'backoffice' && data.user.roleName !== 'CLIENT') {
-        const callbackUrl = `${BACKOFFICE_URL}/auth-callback?accessToken=${encodeURIComponent(data.accessToken)}&refreshToken=${encodeURIComponent(data.refreshToken)}&user=${encodeURIComponent(JSON.stringify(data.user))}`
+        const callbackUrl = `${BACKOFFICE_URL}/auth-callback#accessToken=${encodeURIComponent(data.accessToken)}&refreshToken=${encodeURIComponent(data.refreshToken)}&user=${encodeURIComponent(JSON.stringify(data.user))}`
         window.location.href = callbackUrl
       } else {
         navigate('/')

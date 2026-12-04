@@ -51,6 +51,16 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.FORBIDDEN, "Accès refusé. Permissions insuffisantes.");
     }
 
+    @ExceptionHandler(com.ecommerce.service.RateLimiter.TooManyRequestsException.class)
+    public ResponseEntity<Map<String, Object>> handleTooMany(com.ecommerce.service.RateLimiter.TooManyRequestsException ex) {
+        return buildErrorResponse(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    }
+
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleConcurrentUpdate(Exception ex) {
+        return buildErrorResponse(HttpStatus.CONFLICT, "Ce solde vient d'être utilisé ailleurs. Réessayez.");
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, Object>> handleRuntime(RuntimeException ex) {
         log.error("RuntimeException: {}", ex.getMessage(), ex);

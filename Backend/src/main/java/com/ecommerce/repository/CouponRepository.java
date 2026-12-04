@@ -12,6 +12,11 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
     Optional<Coupon> findByCode(String code);
 
+    /** Verrouille la ligne : deux commandes simultanées ne dépassent pas la limite d'utilisation. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Coupon c WHERE c.code = :code")
+    Optional<Coupon> findByCodeForUpdate(@org.springframework.data.repository.query.Param("code") String code);
+
     boolean existsByCode(String code);
 
     List<Coupon> findByStatut(String statut);

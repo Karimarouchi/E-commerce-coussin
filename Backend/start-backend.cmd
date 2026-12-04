@@ -9,4 +9,8 @@ if "%JAVA_HOME%"=="" (
 )
 echo Using JAVA_HOME=%JAVA_HOME%
 cd /d "%~dp0"
-call mvnw.cmd spring-boot:run
+if exist mvnw.cmd (
+  call mvnw.cmd spring-boot:run
+) else (
+  call mvn spring-boot:run
+)

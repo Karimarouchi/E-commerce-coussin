@@ -36,7 +36,7 @@ public class DataSeeder implements CommandLineRunner {
         @Value("${app.seed.admin-email}")
         private String adminEmail;
 
-        @Value("${app.seed.admin-password}")
+        @Value("${app.seed.admin-password:}")
         private String adminPassword;
 
         @Override
@@ -55,6 +55,9 @@ public class DataSeeder implements CommandLineRunner {
                 // Fix NULL values for new boolean columns added by ddl-auto=update
                 jdbcTemplate.execute(
                         "UPDATE products SET pinned_in_sub_category = false WHERE pinned_in_sub_category IS NULL");
+                // Anciennes commandes livrées : la date de livraison devient la dernière mise à jour
+                jdbcTemplate.execute(
+                        "UPDATE orders SET delivered_at = updated_at WHERE status = 'LIVREE' AND delivered_at IS NULL");
                 // Drop deprecated column if it still exists
                 jdbcTemplate.execute(
                         "ALTER TABLE products DROP COLUMN IF EXISTS visible_landing");
@@ -194,6 +197,22 @@ public class DataSeeder implements CommandLineRunner {
                 log.info("4 segments créés: NOUVEAU, FIDELE, VIP, INACTIF");
         }
 
+        /**
+         * Pas de mot de passe par défaut connu : sans SEED_ADMIN_PASSWORD, un mot de passe
+         * aléatoire est généré et affiché une seule fois dans les logs du premier démarrage.
+         */
+        private String initialAdminPassword() {
+                if (adminPassword != null && adminPassword.length() >= 12) {
+                        return adminPassword;
+                }
+                byte[] random = new byte[18];
+                new java.security.SecureRandom().nextBytes(random);
+                String generated = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(random) + "!9a";
+                log.warn("SEED_ADMIN_PASSWORD absent ou trop court : mot de passe initial généré pour {} : {}"
+                                + " — changez-le dès la première connexion.", adminEmail, generated);
+                return generated;
+        }
+
         private void seedSuperAdmin() {
                 if (userRepository.existsByEmailIgnoreCase(adminEmail)) {
                         log.info("Super Admin déjà existant, skip seed.");
@@ -210,7 +229,7 @@ public class DataSeeder implements CommandLineRunner {
                                 .firstName("Super")
                                 .lastName("Admin")
                                 .email(adminEmail.toLowerCase().trim())
-                                .password(passwordEncoder.encode(adminPassword))
+                                .password(passwordEncoder.encode(initialAdminPassword()))
                                 .role(superAdminRole)
                                 .segment(defaultSegment)
                                 .status(AccountStatus.ACTIVE)

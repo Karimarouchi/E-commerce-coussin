@@ -118,6 +118,9 @@ export default function ImageLightbox({ images, index = 0, onClose, title }) {
   }
 
   const download = () => {
+    // Seulement des images (data:image/… ou http(s)) : jamais javascript: ou autre schéma
+    const src = String(image?.src || '')
+    if (!/^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(src)) return
     const a = document.createElement('a')
     a.href = image.src
     a.download = `${(image.label || 'image').replace(/\s+/g, '-').toLowerCase()}`

@@ -75,22 +75,101 @@ function useMenuCategories() {
   return cats
 }
 
-/** Panneau « Boutique » : une colonne par catégorie, ses sous-catégories dessous, une image à droite. */
-function ShopMenu({ categories, onEnter, onClose }) {
-  const feature = categories.find((c) => c.imageUrl)
+let collectionsRequest = null
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+/**
+ * Collections cochées « Menu principal » dans Collections (actives), dans l'ordre renvoyé
+ * par l'API. Chacune se range sous sa catégorie parente ; « En vedette dans le menu »
+ * la fait passer dans les images du panneau.
+ */
+function useMenuCollections() {
+  const [collections, setCollections] = useState([])
+  useEffect(() => {
+    let alive = true
+    if (!collectionsRequest) {
+      collectionsRequest = fetch(`${API}/public/collections/menu`)
+        .then((r) => (r.ok ? r.json() : []))
+        .catch(() => [])
+    }
+    collectionsRequest.then((raw) => {
+      if (!alive) return
+      const list = (Array.isArray(raw) ? raw : raw?.data || [])
+        .filter((c) => c && String(c.nom || '').trim() && stripSlug(c.slug) && c.visMenu !== false && (!c.statut || c.statut === 'active'))
+        .map((c) => ({
+          id: c.id,
+          nom: c.nom,
+          href: `/collection/${stripSlug(c.slug)}`,
+          imageUrl: c.imageUrl || c.bannerUrl || null,
+          parent: c.menuParentCategory || '',
+          featured: Boolean(c.menuFeatured),
+        }))
+      setCollections(list)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return collections
+}
+
+/** Range les collections sous leur catégorie ; celles sans catégorie du menu vont dans « Collections ». */
+function withCollections(categories, collections) {
+  const cats = categories.map((cat) => ({
+    ...cat,
+    collections: collections.filter((col) => sameName(col.parent, cat.nom)),
+  }))
+  const orphans = collections.filter((col) => !categories.some((cat) => sameName(col.parent, cat.nom)))
+  return { cats, orphans }
+}
+
+/** Images du panneau : jusqu'à 2 collections « en vedette », sinon la première catégorie illustrée. */
+function menuFeatures(categories, collections) {
+  const featured = collections.filter((c) => c.featured && c.imageUrl).slice(0, 2)
+  if (featured.length) return featured
+  const cat = categories.find((c) => c.imageUrl)
+  return cat ? [cat] : []
+}
+
+function CollectionLinks({ collections, onClose, className = 'text-[15px]' }) {
+  if (!collections.length) return null
+  return (
+    <ul className="mt-4 space-y-3">
+      {collections.map((col) => (
+        <li key={`col-${col.id}`}>
+          <Link to={col.href} onClick={onClose} className={`${className} italic text-on-surface-variant hover:text-on-surface transition-colors`}>
+            {col.nom}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Panneau « Boutique » : une colonne par catégorie (sous-catégories puis collections dessous),
+ * une colonne « Collections » pour celles sans catégorie, et les images à droite.
+ */
+function ShopMenu({ categories, collections, onEnter, onClose }) {
+  const { cats, orphans } = withCollections(categories, collections)
+  const features = menuFeatures(categories, collections)
   return (
     <div
       className="absolute inset-x-0 top-full bg-surface border-y border-outline-variant/60 shadow-[0_30px_60px_-40px_rgba(20,20,20,0.35)] maloo-menu-in"
       onMouseEnter={onEnter}
     >
       <div className="max-w-[1440px] mx-auto px-6 lg:px-20 py-10 lg:py-12 grid grid-cols-12 gap-10">
-        <div className={`${feature ? 'col-span-8 grid-cols-3' : 'col-span-12 grid-cols-4'} grid gap-x-10 gap-y-10 content-start`}>
+        <div
+          className={`${
+            features.length === 2 ? 'col-span-6 grid-cols-2' : features.length ? 'col-span-8 grid-cols-3' : 'col-span-12 grid-cols-4'
+          } grid gap-x-10 gap-y-10 content-start`}
+        >
           <div>
             <Link to="/produits" onClick={onClose} className="font-headline text-[15px] tracking-[0.02em] text-on-surface hover:opacity-60 transition-opacity">
               Toute la boutique
             </Link>
           </div>
-          {categories.map((cat) => (
+          {cats.map((cat) => (
             <div key={cat.id}>
               <Link to={cat.href} onClick={onClose} className="font-headline text-[15px] tracking-[0.02em] text-on-surface hover:opacity-60 transition-opacity">
                 {cat.nom}
@@ -106,19 +185,30 @@ function ShopMenu({ categories, onEnter, onClose }) {
                   ))}
                 </ul>
               )}
+              <CollectionLinks collections={cat.collections} onClose={onClose} />
             </div>
           ))}
-        </div>
-        {feature && (
-          <Link to={feature.href} onClick={onClose} className="col-span-4 group block">
-            <div className="relative aspect-[4/3] overflow-hidden bg-[#ECE6DC]">
-              <img src={feature.imageUrl} alt={feature.nom} className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.04]" />
+          {orphans.length > 0 && (
+            <div>
+              <span className="font-headline text-[15px] tracking-[0.02em] text-on-surface">Collections</span>
+              <CollectionLinks collections={orphans} onClose={onClose} />
             </div>
-            <span className="mt-4 maloo-link">
-              {feature.nom}
-              <span className="material-symbols-outlined">arrow_forward</span>
-            </span>
-          </Link>
+          )}
+        </div>
+        {features.length > 0 && (
+          <div className={`${features.length === 2 ? 'col-span-6 grid-cols-2' : 'col-span-4 grid-cols-1'} grid gap-6`}>
+            {features.map((feature) => (
+              <Link key={feature.href} to={feature.href} onClick={onClose} className="group block">
+                <div className={`relative ${features.length === 2 ? 'aspect-[4/5]' : 'aspect-[4/3]'} overflow-hidden bg-[#ECE6DC]`}>
+                  <img src={feature.imageUrl} alt={feature.nom} className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.04]" />
+                </div>
+                <span className="mt-4 maloo-link">
+                  {feature.nom}
+                  <span className="material-symbols-outlined">arrow_forward</span>
+                </span>
+              </Link>
+            ))}
+          </div>
         )}
       </div>
     </div>
@@ -187,10 +277,13 @@ export default function Header() {
   const menuRef = useRef(null)
   const closeTimer = useRef(null)
   const menuCategories = useMenuCategories()
+  const menuCollections = useMenuCollections()
+  const hasShopMenu = menuCategories.length > 0 || menuCollections.length > 0
+  const mobileShop = withCollections(menuCategories, menuCollections)
 
   const openShop = () => {
     clearTimeout(closeTimer.current)
-    if (menuCategories.length) setShopOpen(true)
+    if (hasShopMenu) setShopOpen(true)
   }
   const closeShopSoon = () => {
     clearTimeout(closeTimer.current)
@@ -248,7 +341,7 @@ export default function Header() {
     const u = localStorage.getItem('user')
     window.location.href =
       t && r
-        ? `${BACKOFFICE_URL}/auth-callback?accessToken=${encodeURIComponent(t)}&refreshToken=${encodeURIComponent(r)}&user=${encodeURIComponent(u || '')}`
+        ? `${BACKOFFICE_URL}/auth-callback#accessToken=${encodeURIComponent(t)}&refreshToken=${encodeURIComponent(r)}&user=${encodeURIComponent(u || '')}`
         : BACKOFFICE_URL
   }
 
@@ -281,8 +374,8 @@ export default function Header() {
               <NavLink
                 to="/produits"
                 className={linkClass}
-                aria-haspopup={menuCategories.length ? 'true' : undefined}
-                aria-expanded={menuCategories.length ? shopOpen : undefined}
+                aria-haspopup={hasShopMenu ? 'true' : undefined}
+                aria-expanded={hasShopMenu ? shopOpen : undefined}
               >
                 Boutique
               </NavLink>
@@ -358,9 +451,9 @@ export default function Header() {
             </button>
           </div>
         </div>
-        {shopOpen && menuCategories.length > 0 && (
+        {shopOpen && hasShopMenu && (
           <div className="hidden md:block">
-            <ShopMenu categories={menuCategories} onEnter={openShop} onClose={closeShop} />
+            <ShopMenu categories={menuCategories} collections={menuCollections} onEnter={openShop} onClose={closeShop} />
           </div>
         )}
       </header>
@@ -374,7 +467,7 @@ export default function Header() {
                 <Link to="/produits" className="maloo-display text-[26px] text-on-surface">
                   Boutique
                 </Link>
-                {menuCategories.length > 0 && (
+                {hasShopMenu && (
                   <button
                     type="button"
                     onClick={() => setMobileShopOpen((v) => !v)}
@@ -388,7 +481,7 @@ export default function Header() {
               </div>
               {mobileShopOpen && (
                 <ul className="mt-5 pl-1 space-y-4 border-l border-outline-variant/70">
-                  {menuCategories.map((cat) => (
+                  {mobileShop.cats.map((cat) => (
                     <li key={cat.id} className="pl-4">
                       <Link to={cat.href} className="font-headline text-[16px] text-on-surface">
                         {cat.nom}
@@ -404,8 +497,15 @@ export default function Header() {
                           ))}
                         </ul>
                       )}
+                      <CollectionLinks collections={cat.collections} />
                     </li>
                   ))}
+                  {mobileShop.orphans.length > 0 && (
+                    <li className="pl-4">
+                      <span className="font-headline text-[16px] text-on-surface">Collections</span>
+                      <CollectionLinks collections={mobileShop.orphans} />
+                    </li>
+                  )}
                 </ul>
               )}
             </div>

@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import axios from 'axios'
 import ProductTile from '../components/product/ProductTile'
 import { usePageContent } from '../context/PageContentContext'
+import { MALOO, useFoAppearance } from '../context/AppearanceContext'
+import usePageMeta from '../utils/usePageMeta'
 import { colorSwatches as resolveColorSwatches, hasValidPrice, productPrice } from '../utils/product'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
@@ -84,6 +86,18 @@ export default function Products() {
       heroImage: categorySlug ? firstUrl(sub?.imageUrl, parent?.imageUrl) : firstUrl(shop.imageUrl),
     }
   }, [categories, categorySlug, subCategorySlug, collectionSlug, collectionInfo, shop])
+
+  // SEO de la collection (Meta Title / Meta Description du back-office, sinon nom et description)
+  const { brandName } = useFoAppearance()
+  usePageMeta(
+    collectionSlug && collectionInfo
+      ? {
+          title: firstText(collectionInfo.metaTitle, `${collectionInfo.nom} — ${brandName || MALOO.brandName}`),
+          description: firstText(collectionInfo.metaDescription, collectionInfo.description),
+          image: firstUrl(collectionInfo.bannerUrl, collectionInfo.imageUrl),
+        }
+      : {},
+  )
 
   useEffect(() => {
     if (collectionSlug) {

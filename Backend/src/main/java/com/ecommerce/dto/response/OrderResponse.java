@@ -36,10 +36,21 @@ public class OrderResponse {
     private String couponCode;
     private Double couponDiscount;
 
+    private String giftCardCode;
+    private Double giftCardAmount;
+    private Double storeCreditAmount;
+    private Double amountDue;
+
     private String paymentMethod;
     private String status;
 
     private List<OrderItemResponse> items;
 
     private LocalDateTime createdAt;
+
+    private LocalDateTime deliveredAt;
+    /** Fin du délai de retour (null si la commande n'est pas livrée). */
+    private LocalDateTime returnDeadline;
+    /** Un retour peut-il encore être demandé ? */
+    private boolean returnOpen;
 }

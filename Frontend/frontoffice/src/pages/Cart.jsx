@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import CustomSelect from '../components/ui/CustomSelect'
 import { toast } from 'react-toastify'
 import axios from 'axios'
+import apiClient from '../api/apiClient'
 import { useCart } from '../context/CartContext'
 import { usePageContent } from '../context/PageContentContext'
 
@@ -57,6 +58,14 @@ export default function Cart() {
   const [couponLoading, setCouponLoading] = useState(false)
   const [appliedCoupon, setAppliedCoupon] = useState(null) // { code, type, valeur }
   const [couponError, setCouponError] = useState('')
+
+  // Carte cadeau & avoir boutique
+  const [wallet, setWallet] = useState(null) // { storeCreditBalance, giftCards }
+  const [giftCardInput, setGiftCardInput] = useState('')
+  const [giftCard, setGiftCard] = useState(null) // { code, balance, expiresAt }
+  const [giftCardLoading, setGiftCardLoading] = useState(false)
+  const [giftCardError, setGiftCardError] = useState('')
+  const [useCredit, setUseCredit] = useState(false)
 
   // Track which fields came pre-filled from user profile
   const [profileFields, setProfileFields] = useState({})
@@ -147,6 +156,36 @@ export default function Cart() {
     } catch {}
   }, [])
 
+  // Avoir + cartes cadeau du client connecté
+  const loadWallet = () => {
+    if (!isLoggedIn) return
+    apiClient.get('/profile/wallet')
+      .then(({ data }) => setWallet(data))
+      .catch(() => setWallet(null))
+  }
+  useEffect(loadWallet, [isLoggedIn])
+
+  // ── Carte cadeau ──
+  const applyGiftCard = async (raw) => {
+    const code = String(raw ?? giftCardInput).trim().toUpperCase()
+    if (!code) return
+    setGiftCardLoading(true)
+    setGiftCardError('')
+    try {
+      const { data } = await axios.get(`${API}/public/checkout/gift-cards/${encodeURIComponent(code)}`)
+      setGiftCard(data)
+      setGiftCardInput('')
+      toast.success(`Carte cadeau appliquée — solde ${Number(data.balance).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DT`)
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Carte cadeau invalide'
+      setGiftCardError(typeof msg === 'string' ? msg : 'Carte cadeau invalide')
+      setGiftCard(prev => (prev && prev.code === code ? null : prev))
+    } finally {
+      setGiftCardLoading(false)
+    }
+  }
+  const removeGiftCard = () => { setGiftCard(null); setGiftCardError('') }
+
   // Auto-select shipping zone based on gouvernorat
   useEffect(() => {
     if (!form.gouvernorat || shippingZones.length === 0) return
@@ -162,7 +201,7 @@ export default function Cart() {
       const u = JSON.parse(localStorage.getItem('user') || 'null')
       if (!u?.id) return
       if (localStorage.getItem(`_first_order_done_${u.id}`)) return
-      axios.get(`${API}/public/coupons/auto-trigger`, { params: { trigger: 'premiere_commande' } })
+      apiClient.get('/public/coupons/auto-trigger', { params: { trigger: 'premiere_commande' } })
         .then(res => {
           if (res.data?.code) {
             setAppliedCoupon({ code: res.data.code, type: res.data.type, valeur: res.data.valeur, label: 'Bienvenue' })
@@ -181,14 +220,14 @@ export default function Cart() {
     setCouponError('')
     setAppliedCoupon(null)
     try {
-      const user = JSON.parse(localStorage.getItem('user') || 'null')
-      const params = { code }
-      if (user?.id) params.userId = user.id
-      const { data } = await axios.get(`${API}/public/coupons/validate`, { params })
+      // Le compte est identifié par le jeton de session, jamais par un identifiant envoyé par le navigateur
+      const { data } = await apiClient.get('/public/coupons/validate', {
+        params: { code, subtotal: items.reduce((s, i) => s + i.price * i.quantity, 0) },
+      })
       setAppliedCoupon({ code: data.code, type: data.type, valeur: data.valeur, label: data.code })
       toast.success(`Coupon "${data.code}" appliqué !`)
     } catch (err) {
-      const msg = err.response?.data?.message || err.response?.data || 'Coupon invalide'
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Coupon invalide'
       setCouponError(typeof msg === 'string' ? msg : 'Coupon invalide')
       toast.error(typeof msg === 'string' ? msg : 'Coupon invalide')
     } finally {
@@ -209,15 +248,26 @@ export default function Cart() {
   const couponDiscount = appliedCoupon
     ? appliedCoupon.type === 'pourcentage'
       ? Math.round(subtotalTTC * appliedCoupon.valeur) / 100
-      : Math.min(appliedCoupon.valeur, subtotalTTC)
+      : appliedCoupon.type === 'livraison'
+        ? 0
+        : Math.min(appliedCoupon.valeur, subtotalTTC)
     : 0
+  const freeShipping = appliedCoupon?.type === 'livraison'
   const subtotalAfterCoupon = subtotalTTC - couponDiscount
 
-  const shippingCost = selectedZone?.cout ?? 0
+  const shippingCost = freeShipping ? 0 : (selectedZone?.cout ?? 0)
   const tvaRate = (tvaConfig?.tvaActive && tvaConfig?.tauxDefaut) ? tvaConfig.tauxDefaut : 0
   const tvaAmount = Math.round(subtotalAfterCoupon * tvaRate) / 100
   const prixHT = subtotalAfterCoupon - tvaAmount
   const total = subtotalAfterCoupon + shippingCost
+
+  // Carte cadeau puis avoir, déduits du total (livraison comprise) — même ordre que le serveur
+  const round = (n) => Math.round(n * 1000) / 1000
+  const creditBalance = Number(wallet?.storeCreditBalance || 0)
+  const giftCardUsed = giftCard ? round(Math.min(Number(giftCard.balance) || 0, total)) : 0
+  const creditUsed = useCredit ? round(Math.min(creditBalance, total - giftCardUsed)) : 0
+  const amountDue = Math.max(0, round(total - giftCardUsed - creditUsed))
+  const usableCards = (wallet?.giftCards || []).filter(g => g.status === 'ACTIVE' && g.balance > 0 && g.code !== giftCard?.code)
 
   const fmt = (n) => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2 }) + ' DT'
 
@@ -252,6 +302,8 @@ export default function Cart() {
         userId: JSON.parse(localStorage.getItem('user') || 'null')?.id || null,
         couponCode: appliedCoupon?.code || null,
         couponDiscount: couponDiscount || 0,
+        giftCardCode: giftCard?.code || null,
+        useStoreCredit: creditUsed > 0,
         items: items.map(i => ({
           productId: i.productId,
           productName: i.nom,
@@ -264,9 +316,12 @@ export default function Cart() {
         })),
       }
 
-      const res = await axios.post(`${API}/public/checkout/orders`, payload)
+      // Avec le jeton : nécessaire pour utiliser l'avoir du compte
+      const res = await apiClient.post('/public/checkout/orders', payload)
       setOrderSuccess(res.data)
       clearCart()
+      setGiftCard(null)
+      setUseCredit(false)
 
       // ─── Post-order eligibility checks ───
       try {
@@ -311,6 +366,9 @@ export default function Cart() {
     } catch (err) {
       const msg = err.response?.data?.message || err.response?.data?.error || 'Erreur lors de la commande'
       toast.error(msg)
+      // Solde peut-être changé entre-temps (autre commande, carte utilisée…)
+      loadWallet()
+      if (giftCard) applyGiftCard(giftCard.code).catch(() => {})
     } finally {
       setSubmitting(false)
     }
@@ -357,6 +415,24 @@ export default function Cart() {
               <span>Total</span>
               <span>{fmt(orderSuccess.total)}</span>
             </div>
+            {orderSuccess.giftCardAmount > 0 && (
+              <div className="flex justify-between text-sm mt-2">
+                <span className="text-neutral-500">Carte cadeau ({orderSuccess.giftCardCode})</span>
+                <span>-{fmt(orderSuccess.giftCardAmount)}</span>
+              </div>
+            )}
+            {orderSuccess.storeCreditAmount > 0 && (
+              <div className="flex justify-between text-sm mt-2">
+                <span className="text-neutral-500">Avoir boutique</span>
+                <span>-{fmt(orderSuccess.storeCreditAmount)}</span>
+              </div>
+            )}
+            {(orderSuccess.giftCardAmount > 0 || orderSuccess.storeCreditAmount > 0) && (
+              <div className="flex justify-between text-sm font-bold pt-2 mt-2 border-t border-neutral-200">
+                <span>À régler à la livraison</span>
+                <span>{fmt(orderSuccess.amountDue ?? orderSuccess.total)}</span>
+              </div>
+            )}
           </div>
           <div className="flex flex-col gap-3 items-center">
             <Link
@@ -579,7 +655,9 @@ export default function Cart() {
                   <div>
                     <span className="font-headline font-bold text-sm uppercase block text-green-700">{appliedCoupon.code}</span>
                     <span className="text-[11px] text-green-600">
-                      {appliedCoupon.type === 'pourcentage' ? `-${appliedCoupon.valeur}%` : `-${fmt(appliedCoupon.valeur)}`} sur le sous-total
+                      {appliedCoupon.type === 'livraison'
+                        ? 'Livraison offerte'
+                        : `${appliedCoupon.type === 'pourcentage' ? `-${appliedCoupon.valeur}%` : `-${fmt(appliedCoupon.valeur)}`} sur le sous-total`}
                     </span>
                   </div>
                 </div>
@@ -610,8 +688,93 @@ export default function Cart() {
               <p className="text-red-500 text-xs mt-2">{couponError}</p>
             )}
           </section>
+
+          {/* 05 / Carte cadeau & avoir */}
+          <section className="pt-4">
+            <h2 className="font-headline text-[11px] font-bold tracking-[0.1em] uppercase mb-5 text-outline">
+              05 / Carte cadeau &amp; avoir
+            </h2>
+
+            {creditBalance > 0 && (
+              <label className={`flex items-center justify-between gap-4 w-full p-4 border cursor-pointer transition-colors mb-3 ${
+                useCredit ? 'border-on-surface bg-surface-container-lowest' : 'border-outline-variant hover:border-on-surface'
+              }`}>
+                <span className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={useCredit}
+                    onChange={e => setUseCredit(e.target.checked)}
+                    className="w-4 h-4 accent-[#141414]"
+                  />
+                  <span>
+                    <span className="font-headline font-bold text-sm uppercase block">Utiliser mon avoir</span>
+                    <span className="text-[12px] text-secondary">
+                      Solde disponible : {fmt(creditBalance)}
+                      {useCredit && creditUsed > 0 && creditUsed < creditBalance && ` · ${fmt(creditBalance - creditUsed)} restera sur votre compte`}
+                    </span>
+                  </span>
+                </span>
+                <span className="material-symbols-outlined text-neutral-400">account_balance_wallet</span>
+              </label>
+            )}
+
+            {giftCard ? (
+              <div className="flex items-center justify-between w-full p-4 border border-on-surface bg-surface-container-lowest">
+                <div className="flex items-center gap-3">
+                  <span className="material-symbols-outlined text-xl">redeem</span>
+                  <div>
+                    <span className="font-headline font-bold text-sm tracking-wide block">{giftCard.code}</span>
+                    <span className="text-[12px] text-secondary">
+                      {fmt(giftCardUsed)} utilisé{Number(giftCard.balance) > giftCardUsed ? ` · ${fmt(Number(giftCard.balance) - giftCardUsed)} restera sur la carte` : ''}
+                    </span>
+                  </div>
+                </div>
+                <button onClick={removeGiftCard} className="text-neutral-500 hover:text-black transition-colors" aria-label="Retirer la carte cadeau">
+                  <span className="material-symbols-outlined text-lg">close</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    placeholder="Code de carte cadeau (MALOO-XXXX-XXXX-XXXX)"
+                    className={inputCls + ' flex-1 border border-outline-variant px-4 tracking-wide'}
+                    value={giftCardInput}
+                    onChange={e => { setGiftCardInput(e.target.value.toUpperCase()); setGiftCardError('') }}
+                    onKeyDown={e => e.key === 'Enter' && applyGiftCard()}
+                  />
+                  <button
+                    onClick={() => applyGiftCard()}
+                    disabled={giftCardLoading || !giftCardInput.trim()}
+                    className="fo-btn px-6 py-3 text-[11px] font-bold tracking-widest uppercase whitespace-nowrap disabled:opacity-40"
+                  >
+                    {giftCardLoading ? 'Vérification…' : 'Appliquer'}
+                  </button>
+                </div>
+                {usableCards.length > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-secondary">Vos cartes :</span>
+                    {usableCards.map(g => (
+                      <button
+                        key={g.code}
+                        type="button"
+                        onClick={() => applyGiftCard(g.code)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-outline-variant text-[12px] hover:border-on-surface transition-colors"
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>redeem</span>
+                        {fmt(g.balance)}
+                        <span className="text-secondary">· …{g.code.slice(-4)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {giftCardError && <p className="text-red-500 text-xs mt-2">{giftCardError}</p>}
+          </section>
           </>
-          )} {/* end isLoggedIn 02-04 */}
+          )} {/* end isLoggedIn 02-05 */}
 
           {/* ── Login prompt — shown when not logged in ── */}
           {!isLoggedIn && (
@@ -634,15 +797,25 @@ export default function Cart() {
           {isLoggedIn && (
           <section className="pt-4">
             <h2 className="font-headline text-[11px] font-bold tracking-[0.1em] uppercase mb-5 text-outline">
-              05 / Mode de Paiement
+              06 / Mode de Paiement
             </h2>
-            <div className="flex items-center justify-between w-full p-4 border border-primary bg-surface-container-lowest">
-              <div className="flex items-center gap-4">
-                <div className="w-4 h-4 rounded-full border-4 border-primary" />
-                <span className="font-headline font-bold text-sm uppercase">Espèces à la livraison</span>
+            {amountDue > 0 ? (
+              <div className="flex items-center justify-between w-full p-4 border border-primary bg-surface-container-lowest">
+                <div className="flex items-center gap-4">
+                  <div className="w-4 h-4 rounded-full border-4 border-primary" />
+                  <span className="font-headline font-bold text-sm uppercase">Espèces à la livraison</span>
+                </div>
+                <span className="material-symbols-outlined text-neutral-400">local_shipping</span>
               </div>
-              <span className="material-symbols-outlined text-neutral-400">local_shipping</span>
-            </div>
+            ) : (
+              <div className="flex items-center gap-4 w-full p-4 border border-on-surface bg-surface-container-lowest">
+                <span className="material-symbols-outlined">task_alt</span>
+                <div>
+                  <span className="font-headline font-bold text-sm uppercase block">Rien à régler</span>
+                  <span className="text-[12px] text-secondary">Votre commande est entièrement couverte par votre carte cadeau / avoir.</span>
+                </div>
+              </div>
+            )}
           </section>
           )} {/* end isLoggedIn 05 */}
         </div>
@@ -676,12 +849,40 @@ export default function Cart() {
               )}
               <div className="flex justify-between">
                 <span className="text-secondary">Livraison{selectedZone ? ` (${selectedZone.regions})` : ''}</span>
-                <span>{selectedZone ? fmt(shippingCost) : '—'}</span>
+                <span>
+                  {!selectedZone ? '—' : freeShipping ? (
+                    <><s className="text-outline mr-2">{fmt(selectedZone.cout ?? 0)}</s>Offerte</>
+                  ) : fmt(shippingCost)}
+                </span>
               </div>
               <div className="flex justify-between pt-4 border-t border-outline-variant">
                 <span className="font-headline font-bold uppercase tracking-wider">Total</span>
-                <span className="font-headline font-bold text-lg">{fmt(total)}</span>
+                <span className={`font-headline font-bold ${giftCardUsed + creditUsed > 0 ? 'text-base' : 'text-lg'}`}>{fmt(total)}</span>
               </div>
+              {giftCardUsed > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-secondary flex items-center gap-1.5">
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>redeem</span>
+                    Carte cadeau
+                  </span>
+                  <span>-{fmt(giftCardUsed)}</span>
+                </div>
+              )}
+              {creditUsed > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-secondary flex items-center gap-1.5">
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>account_balance_wallet</span>
+                    Avoir boutique
+                  </span>
+                  <span>-{fmt(creditUsed)}</span>
+                </div>
+              )}
+              {giftCardUsed + creditUsed > 0 && (
+                <div className="flex justify-between pt-4 border-t border-outline-variant">
+                  <span className="font-headline font-bold uppercase tracking-wider">Reste à payer</span>
+                  <span className="font-headline font-bold text-lg">{fmt(amountDue)}</span>
+                </div>
+              )}
             </div>
 
             <button

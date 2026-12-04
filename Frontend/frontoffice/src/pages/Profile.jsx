@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import CustomSelect from '../components/ui/CustomSelect'
 import { useNavigate } from 'react-router-dom'
 import apiClient from '../api/apiClient'
+import { toast } from 'react-toastify'
 
 /* ── Gouvernorats & Villes de Tunisie ── */
 const GOUVERNORATS_DATA = [
@@ -62,8 +63,72 @@ const STATUS_FLOW = ['EN_ATTENTE', 'EN_PREPARATION', 'EXPEDIEE', 'LIVREE']
 
 const sidebarLinks = [
   { key: 'commandes', label: 'COMMANDES' },
+  { key: 'portefeuille', label: 'CARTES CADEAU & AVOIR' },
   { key: 'adresses', label: 'ADRESSE DE LIVRAISON' },
 ]
+
+const money = (n) => `${Number(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`
+
+const GIFT_STATUS = {
+  ACTIVE: { label: 'Active', cls: 'border-on-surface text-on-surface' },
+  EPUISEE: { label: 'Utilisée', cls: 'border-neutral-300 text-neutral-400' },
+  EXPIREE: { label: 'Expirée', cls: 'border-neutral-300 text-neutral-400' },
+  DESACTIVEE: { label: 'Désactivée', cls: 'border-neutral-300 text-neutral-400' },
+}
+
+const REFUND_LABEL = {
+  AVOIR: 'en avoir',
+  CARTE_CADEAU: 'en carte cadeau',
+  VIREMENT: 'par virement',
+  MODE_ORIGINAL: 'sur le moyen de paiement',
+}
+
+/** Carte cadeau façon « carte » : code copiable, solde, validité. */
+function GiftCardItem({ card }) {
+  const status = GIFT_STATUS[card.status] || GIFT_STATUS.ACTIVE
+  const usable = card.status === 'ACTIVE' && card.balance > 0
+  const pct = card.initialAmount > 0 ? Math.max(0, Math.min(100, (card.balance / card.initialAmount) * 100)) : 0
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(card.code)
+      toast.success('Code copié')
+    } catch {
+      toast.info(card.code)
+    }
+  }
+  return (
+    <div className={`relative overflow-hidden p-6 border ${usable ? 'bg-[#141414] text-[#F7F3EC] border-[#141414]' : 'bg-white text-neutral-500 border-neutral-200'}`}>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className={`text-[10px] uppercase tracking-[0.3em] ${usable ? 'text-[#F7F3EC]/60' : 'text-neutral-400'}`}>Carte cadeau Maloo</p>
+          <p className={`mt-3 font-headline text-3xl ${usable ? '' : 'line-through decoration-1'}`}>{money(card.balance)}</p>
+          <p className={`text-[12px] mt-1 ${usable ? 'text-[#F7F3EC]/60' : 'text-neutral-400'}`}>sur {money(card.initialAmount)}</p>
+        </div>
+        <span className={`text-[10px] uppercase tracking-[0.2em] px-2.5 py-1 border ${usable ? 'border-[#F7F3EC]/40' : status.cls}`}>{status.label}</span>
+      </div>
+      <div className={`mt-5 h-[2px] ${usable ? 'bg-[#F7F3EC]/15' : 'bg-neutral-100'}`}>
+        <div className={`h-full ${usable ? 'bg-[#F7F3EC]' : 'bg-neutral-300'}`} style={{ width: `${pct}%` }} />
+      </div>
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={copy}
+          className={`inline-flex items-center gap-2 font-mono text-[13px] tracking-wider ${usable ? 'hover:text-white' : ''}`}
+          title="Copier le code"
+        >
+          {card.code}
+          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>content_copy</span>
+        </button>
+        <span className={`text-[11px] ${usable ? 'text-[#F7F3EC]/60' : 'text-neutral-400'}`}>
+          {card.expiresAt ? `Valable jusqu'au ${formatDate(card.expiresAt)}` : ''}
+        </span>
+      </div>
+      {card.source === 'RETOUR' && card.sourceReference && (
+        <p className={`mt-3 text-[11px] ${usable ? 'text-[#F7F3EC]/50' : 'text-neutral-400'}`}>Émise pour le retour {card.sourceReference}</p>
+      )}
+    </div>
+  )
+}
 
 function formatDate(iso) {
   if (!iso) return '—'
@@ -74,7 +139,11 @@ function formatDate(iso) {
 export default function Profile() {
   const navigate = useNavigate()
   const user = JSON.parse(localStorage.getItem('user') || 'null')
-  const [activeTab, setActiveTab] = useState('commandes')
+  // ?tab=portefeuille ouvre directement l'onglet (lien depuis le panier, e-mails…)
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab')
+    return ['commandes', 'portefeuille', 'adresses'].includes(tab) ? tab : 'commandes'
+  })
 
   // Orders state
   const [orders, setOrders] = useState([])
@@ -108,6 +177,10 @@ export default function Profile() {
   const [submittingReturn, setSubmittingReturn] = useState(false)
   const [myReturns, setMyReturns] = useState([])
 
+  // ── Cartes cadeau & avoir ──
+  const [wallet, setWallet] = useState(null)
+  const [loadingWallet, setLoadingWallet] = useState(true)
+
   // Villes list based on selected gouvernorat
   const villesForGouvernorat = useMemo(() => {
     if (!address.gouvernorat) return []
@@ -132,7 +205,17 @@ export default function Profile() {
     fetchOrders()
     fetchMyReviews()
     fetchMyReturns()
+    fetchWallet()
   }, [])
+
+  const fetchWallet = async () => {
+    try {
+      const { data } = await apiClient.get('/profile/wallet')
+      setWallet(data)
+    } catch { /* ignore */ } finally {
+      setLoadingWallet(false)
+    }
+  }
 
   const fetchOrders = async () => {
     try {
@@ -193,6 +276,7 @@ export default function Profile() {
   }
 
   const hasReturn = (orderItemId) => myReturns.some(r => r.orderItemId === orderItemId)
+  const returnFor = (orderItemId) => myReturns.find(r => r.orderItemId === orderItemId)
 
   const fileToBase64 = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -424,12 +508,35 @@ export default function Profile() {
                                     <p className="font-bold text-sm">{(item.lineTotal || 0).toFixed(2)} DT</p>
                                     {order.status === 'LIVREE' && (
                                       hasReturn(item.id) ? (
-                                        <span className="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-1 uppercase tracking-wide whitespace-nowrap">
-                                          Retour demandé
+                                        returnFor(item.id)?.status === 'REMBOURSE' ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => ['AVOIR', 'CARTE_CADEAU'].includes(returnFor(item.id).refundMethod) && setActiveTab('portefeuille')}
+                                            className="text-[10px] font-bold text-on-surface bg-neutral-50 border border-neutral-300 px-2 py-1 uppercase tracking-wide whitespace-nowrap"
+                                            title={returnFor(item.id).refundReference || ''}
+                                          >
+                                            Remboursé {money(returnFor(item.id).refundAmount)} {REFUND_LABEL[returnFor(item.id).refundMethod] || ''}
+                                          </button>
+                                        ) : returnFor(item.id)?.status === 'FERME' ? (
+                                          <span className="text-[10px] font-bold text-neutral-500 bg-neutral-50 border border-neutral-200 px-2 py-1 uppercase tracking-wide whitespace-nowrap">
+                                            Retour refusé
+                                          </span>
+                                        ) : (
+                                          <span className="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-1 uppercase tracking-wide whitespace-nowrap">
+                                            Retour demandé
+                                          </span>
+                                        )
+                                      ) : order.returnOpen === false ? (
+                                        <span
+                                          className="text-[10px] font-bold text-neutral-400 border border-neutral-200 px-2 py-1 uppercase tracking-wide whitespace-nowrap"
+                                          title={order.returnDeadline ? `Retour possible jusqu'au ${formatDate(order.returnDeadline)}` : ''}
+                                        >
+                                          Délai de retour dépassé
                                         </span>
                                       ) : (
                                         <button
                                           onClick={() => openReturnModal(order.id, item)}
+                                          title={order.returnDeadline ? `Possible jusqu'au ${formatDate(order.returnDeadline)}` : ''}
                                           className="text-[10px] font-bold text-neutral-500 border border-neutral-300 px-2 py-1 uppercase tracking-wide hover:bg-neutral-100 hover:text-black transition-colors whitespace-nowrap"
                                         >
                                           Demande de retour
@@ -440,6 +547,15 @@ export default function Profile() {
                                 </div>
                               ))}
                             </div>
+
+                            {order.status === 'LIVREE' && order.returnDeadline && (
+                              <p className="mt-3 text-[11px] text-neutral-500 flex items-center gap-1.5">
+                                <span className="material-symbols-outlined text-[14px]">assignment_return</span>
+                                {order.returnOpen === false
+                                  ? `Délai de retour terminé le ${formatDate(order.returnDeadline)}`
+                                  : `Retour possible jusqu'au ${formatDate(order.returnDeadline)}`}
+                              </p>
+                            )}
 
                             {/* Reviews section — only for delivered orders */}
                             {order.status === 'LIVREE' && (
@@ -547,6 +663,24 @@ export default function Profile() {
                                 <span>Total</span>
                                 <span>{(order.total || 0).toFixed(2)} DT</span>
                               </div>
+                              {order.giftCardAmount > 0 && (
+                                <div className="flex justify-between">
+                                  <span className="text-neutral-500">Carte cadeau ({order.giftCardCode})</span>
+                                  <span>-{order.giftCardAmount.toFixed(2)} DT</span>
+                                </div>
+                              )}
+                              {order.storeCreditAmount > 0 && (
+                                <div className="flex justify-between">
+                                  <span className="text-neutral-500">Avoir boutique</span>
+                                  <span>-{order.storeCreditAmount.toFixed(2)} DT</span>
+                                </div>
+                              )}
+                              {(order.giftCardAmount > 0 || order.storeCreditAmount > 0) && (
+                                <div className="flex justify-between font-bold pt-2 border-t border-neutral-100">
+                                  <span>Réglé à la livraison</span>
+                                  <span>{(order.amountDue ?? order.total ?? 0).toFixed(2)} DT</span>
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
@@ -555,6 +689,78 @@ export default function Profile() {
                   })}
                 </div>
               )}
+            </section>
+          )}
+
+          {/* ═══ CARTES CADEAU & AVOIR TAB ═══ */}
+          {activeTab === 'portefeuille' && (
+            <section className="space-y-14">
+              <div>
+                <h2 className="font-headline font-extrabold text-xl tracking-tight uppercase mb-8">
+                  AVOIR BOUTIQUE
+                </h2>
+                {loadingWallet ? (
+                  <p className="text-sm text-neutral-400">Chargement…</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
+                    <div className="md:col-span-2 border border-neutral-200 bg-white p-6 flex flex-col justify-between min-h-[170px]">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-[0.3em] text-neutral-400">Solde disponible</p>
+                        <p className="mt-3 font-headline text-4xl">{money(wallet?.storeCreditBalance)}</p>
+                      </div>
+                      <p className="text-[12px] text-neutral-500 leading-relaxed mt-4">
+                        {wallet?.storeCreditBalance > 0
+                          ? 'Utilisable lors de votre prochaine commande : cochez « Utiliser mon avoir » au moment de payer.'
+                          : 'Lorsqu’un retour vous est remboursé en avoir, le montant apparaît ici.'}
+                      </p>
+                      {wallet?.storeCreditBalance > 0 && (
+                        <button onClick={() => navigate('/produits')} className="mt-5 self-start text-[11px] font-label tracking-[0.2em] uppercase underline underline-offset-4">
+                          Utiliser mon avoir
+                        </button>
+                      )}
+                    </div>
+                    <div className="md:col-span-3">
+                      <p className="text-[10px] uppercase tracking-[0.3em] text-neutral-400 mb-3">Historique</p>
+                      {(wallet?.transactions || []).length === 0 ? (
+                        <p className="text-sm text-neutral-400 italic">Aucun mouvement pour le moment.</p>
+                      ) : (
+                        <ul className="divide-y divide-neutral-100 border-y border-neutral-100">
+                          {wallet.transactions.map(t => (
+                            <li key={t.id} className="py-3 flex items-start justify-between gap-4">
+                              <div className="min-w-0">
+                                <p className="text-sm leading-snug">{t.label}</p>
+                                <p className="text-[11px] text-neutral-400 mt-0.5">{formatDate(t.createdAt)}</p>
+                              </div>
+                              <span className={`text-sm font-bold whitespace-nowrap ${t.amount > 0 ? 'text-on-surface' : 'text-neutral-500'}`}>
+                                {t.amount > 0 ? '+' : '−'}{money(Math.abs(t.amount))}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h2 className="font-headline font-extrabold text-xl tracking-tight uppercase mb-2">
+                  CARTES CADEAU
+                </h2>
+                <p className="text-[12px] text-neutral-500 mb-8">
+                  Saisissez le code au moment de payer. Une carte peut servir en plusieurs fois, jusqu’à épuisement du solde — vous pouvez aussi l’offrir en partageant son code.
+                </p>
+                {loadingWallet ? null : (wallet?.giftCards || []).length === 0 ? (
+                  <div className="py-12 text-center border border-dashed border-neutral-200">
+                    <span className="material-symbols-outlined text-4xl text-neutral-300 mb-3 block">redeem</span>
+                    <p className="text-sm text-neutral-500">Vous n’avez pas encore de carte cadeau.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {wallet.giftCards.map(card => <GiftCardItem key={card.id} card={card} />)}
+                  </div>
+                )}
+              </div>
             </section>
           )}
 

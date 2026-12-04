@@ -17,13 +17,14 @@ import java.util.Set;
 public class PageContentService {
 
     /** Pages personnalisables depuis Apparence → Pages. */
-    public static final Set<String> PAGES = Set.of("accueil", "boutique", "produit", "panier", "connexion");
+    public static final Set<String> PAGES = Set.of("accueil", "boutique", "produit", "panier", "connexion", "retours");
 
     /** Garde-fou : un document de page n'a pas à dépasser cette taille. */
     private static final int MAX_LENGTH = 200_000;
 
     private final PageContentRepository repository;
     private final ObjectMapper objectMapper;
+    private final ReturnPolicyService returnPolicyService;
 
     /** Toutes les pages : { "boutique": {...}, "panier": {...}, ... } — seules celles déjà enregistrées. */
     @Transactional(readOnly = true)
@@ -57,7 +58,15 @@ public class PageContentService {
         }
         PageContent page = repository.findById(key).orElseGet(() -> PageContent.builder().pageKey(key).build());
         page.setData(json);
+        if ("retours".equals(key)) {
+            JsonNode periode = data.path("periode");
+            String raw = periode.isMissingNode() || periode.isNull() ? null : periode.asText().trim();
+            if (raw != null && !raw.isEmpty() && !raw.matches("\\d{1,4}")) {
+                throw new IllegalArgumentException("La période de retour doit être un nombre de jours (0 à 3650).");
+            }
+        }
         repository.save(page);
+        if ("retours".equals(key)) returnPolicyService.invalidate();
         return data;
     }
 

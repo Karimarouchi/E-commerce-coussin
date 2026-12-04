@@ -34,13 +34,19 @@ public class OrderRequest {
 
     private String gouvernorat;
 
-    @NotBlank
+    /** Indicatif seulement : la zone est déduite du gouvernorat côté serveur. */
     private String shippingZoneName;
 
     @NotBlank
     private String paymentMethod; // CARTE or ESPECES_LIVRAISON
 
     private String couponCode;
+
+    /** Code de carte cadeau à utiliser (facultatif). */
+    private String giftCardCode;
+
+    /** Utiliser l'avoir boutique du client connecté. */
+    private Boolean useStoreCredit;
 
     private Long userId; // optional — set when user is logged in
 

@@ -6,7 +6,9 @@ import com.ecommerce.dto.response.DashboardStatsResponse;
 import com.ecommerce.dto.response.MessageResponse;
 import com.ecommerce.dto.response.UserResponse;
 import com.ecommerce.enums.AccountStatus;
+import com.ecommerce.security.UserPrincipal;
 import com.ecommerce.service.UserService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -27,8 +29,9 @@ public class AdminUserController {
     private final UserService userService;
 
     @PostMapping
-    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createUser(request));
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request,
+                                                   @AuthenticationPrincipal UserPrincipal actor) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createUser(request, actor));
     }
 
     @GetMapping
@@ -45,14 +48,16 @@ public class AdminUserController {
     @PutMapping("/{id}")
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Long id,
-            @Valid @RequestBody UpdateUserRequest request) {
-        return ResponseEntity.ok(userService.updateUser(id, request));
+            @Valid @RequestBody UpdateUserRequest request,
+            @AuthenticationPrincipal UserPrincipal actor) {
+        return ResponseEntity.ok(userService.updateUser(id, request, actor));
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<MessageResponse> deleteUser(@PathVariable Long id) {
-        userService.deleteUser(id);
+    public ResponseEntity<MessageResponse> deleteUser(@PathVariable Long id,
+                                                      @AuthenticationPrincipal UserPrincipal actor) {
+        userService.deleteUser(id, actor);
         return ResponseEntity.ok(new MessageResponse("Utilisateur supprimé avec succès"));
     }
 

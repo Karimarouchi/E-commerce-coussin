@@ -22,6 +22,8 @@ public class CollectionService {
     private final ProductRepository productRepository;
 
     private static final String SEPARATOR = "||";
+    /** Le type « automatique » a été retiré : toutes les collections sont manuelles. */
+    private static final String MANUAL = "manuel";
 
     // ── Get all collections (ordered) ──────────────────────────────────
     @Transactional(readOnly = true)
@@ -82,9 +84,9 @@ public class CollectionService {
                 .imageUrl(request.getImageUrl())
                 .bannerUrl(request.getBannerUrl())
                 .mobileImageUrl(request.getMobileImageUrl())
-                .type(request.getType())
-                .tags(request.getTags())
-                .prixMax(request.getPrixMax())
+                .type(MANUAL)
+                .tags(null)
+                .prixMax(null)
                 .performance(request.getPerformance())
                 .statut(request.getStatut())
                 .featured(request.isFeatured())
@@ -126,9 +128,9 @@ public class CollectionService {
         collection.setImageUrl(request.getImageUrl());
         collection.setBannerUrl(request.getBannerUrl());
         collection.setMobileImageUrl(request.getMobileImageUrl());
-        collection.setType(request.getType());
-        collection.setTags(request.getTags());
-        collection.setPrixMax(request.getPrixMax());
+        collection.setType(MANUAL);
+        collection.setTags(null);
+        collection.setPrixMax(null);
         collection.setPerformance(request.getPerformance());
         collection.setStatut(request.getStatut());
         collection.setFeatured(request.isFeatured());

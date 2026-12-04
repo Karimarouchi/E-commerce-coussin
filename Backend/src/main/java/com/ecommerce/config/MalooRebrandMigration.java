@@ -83,12 +83,19 @@ public class MalooRebrandMigration {
             changed += migrateCushionProducts();
             changed += retireMirrors();
             changed += migrateToReferenceLayout();
+            changed += manualCollectionsOnly();
             if (changed > 0) {
                 log.info("Migration Maloo : {} valeur(s) de démo mises à jour.", changed);
             }
         } catch (Exception e) {
             log.warn("Migration Maloo ignorée : {}", e.getMessage());
         }
+    }
+
+    // ── Collections : le type « automatique » a été retiré ─────────────
+    /** Toutes les collections sont manuelles : leurs produits sont choisis un par un. */
+    private int manualCollectionsOnly() {
+        return jdbc.update("UPDATE collections SET type = 'manuel' WHERE type IS DISTINCT FROM 'manuel'");
     }
 
     // ── Identity & theme ──────────────────────────────────────────────

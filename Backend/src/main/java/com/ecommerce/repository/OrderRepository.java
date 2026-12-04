@@ -17,4 +17,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByEmailOrderByCreatedAtDesc(String email);
 
     long countByStatus(OrderStatus status);
+
+    long countByUserIdAndStatusNot(Long userId, OrderStatus status);
 }

@@ -18,6 +18,8 @@ public class UserPrincipal implements UserDetails {
     private final String lastName;
     private final String email;
     private final String password;
+    /** Compte bloqué par un administrateur : plus aucun accès, même avec un jeton encore valide. */
+    private final boolean blocked;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(User user) {
@@ -26,6 +28,7 @@ public class UserPrincipal implements UserDetails {
         this.lastName = user.getLastName();
         this.email = user.getEmail();
         this.password = user.getPassword();
+        this.blocked = user.getStatus() == com.ecommerce.enums.AccountStatus.BLOCKED;
 
         List<GrantedAuthority> auths = new ArrayList<>();
         // Role authority (dynamic role name)
@@ -51,7 +54,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return true;
+        return !blocked;
     }
 
     @Override

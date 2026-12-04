@@ -24,7 +24,20 @@ public class AdminReturnController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<ReturnResponse> updateStatus(
             @PathVariable Long id,
-            @RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(returnService.updateStatus(id, body.get("status")));
+            @RequestBody Map<String, Object> body) {
+        Object amount = body.get("refundAmount");
+        Double refundAmount = null;
+        if (amount instanceof Number n) refundAmount = n.doubleValue();
+        else if (amount instanceof String s && !s.isBlank()) {
+            try {
+                refundAmount = Double.parseDouble(s.replace(',', '.'));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Montant de remboursement invalide");
+            }
+        }
+        return ResponseEntity.ok(returnService.updateStatus(id,
+                body.get("status") == null ? null : body.get("status").toString(),
+                body.get("refundMethod") == null ? null : body.get("refundMethod").toString(),
+                refundAmount));
     }
 }

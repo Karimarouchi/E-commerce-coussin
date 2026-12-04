@@ -10,6 +10,7 @@ import com.ecommerce.entity.Product;
 import com.ecommerce.entity.ShippingZone;
 import com.ecommerce.entity.TvaConfig;
 import com.ecommerce.entity.Coupon;
+import com.ecommerce.entity.User;
 import com.ecommerce.enums.OrderStatus;
 import com.ecommerce.enums.PaymentMethod;
 import com.ecommerce.repository.OrderRepository;
@@ -33,21 +34,38 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ShippingZoneRepository shippingZoneRepository;
+    private final ReturnPolicyService returnPolicyService;
     private final TvaConfigRepository tvaConfigRepository;
     private final CouponRepository couponRepository;
     private final CouponService couponService;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final AdminNotificationService adminNotificationService;
+    private final WalletService walletService;
+    private final com.ecommerce.repository.ReturnRequestRepository returnRequestRepository;
 
+    /** Nombre maximal de lignes et de pièces par ligne dans une commande. */
+    private static final int MAX_LINES = 50;
+    private static final int MAX_QUANTITY_PER_LINE = 50;
+
+    /**
+     * Passe une commande pour le client authentifié.
+     * Tout ce qui a une valeur (prix, nom, image, frais de port, remise, propriétaire) est
+     * recalculé ici à partir du catalogue : les montants envoyés par le navigateur servent
+     * seulement à vérifier que le client a vu le bon prix.
+     *
+     * @param customerEmail e-mail du client authentifié (obligatoire).
+     */
     @Transactional
-    public OrderResponse createOrder(OrderRequest req) {
-        // 1. Resolve shipping zone
-        ShippingZone zone = shippingZoneRepository.findAllByOrderByIdAsc().stream()
-                .filter(z -> z.getNom().equalsIgnoreCase(req.getShippingZoneName()) && "Ouverte".equals(z.getStatut()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Zone de livraison introuvable ou fermée: " + req.getShippingZoneName()));
+    public OrderResponse createOrder(OrderRequest req, String customerEmail) {
+        if (customerEmail == null || customerEmail.isBlank()) {
+            throw new IllegalArgumentException("Connectez-vous pour passer commande.");
+        }
+        User customer = userRepository.findByEmailIgnoreCase(customerEmail)
+                .orElseThrow(() -> new IllegalArgumentException("Compte introuvable. Reconnectez-vous."));
+
+        // 1. Zone de livraison : déduite du gouvernorat (le client ne choisit pas un tarif moins cher)
+        ShippingZone zone = resolveShippingZone(req.getGouvernorat());
 
         // 2. TVA config
         TvaConfig tvaConfig = tvaConfigRepository.findAll().stream().findFirst()
@@ -55,92 +73,136 @@ public class OrderService {
         double tvaRate = (tvaConfig.getTvaActive() != null && tvaConfig.getTvaActive()) ? tvaConfig.getTauxDefaut()
                 : 0.0;
 
-        // 3. Parse payment method
+        // 3. Moyen de paiement : seul le paiement à la livraison existe (aucune passerelle carte)
         PaymentMethod paymentMethod;
         try {
             paymentMethod = PaymentMethod.valueOf(req.getPaymentMethod());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | NullPointerException e) {
             throw new IllegalArgumentException("Mode de paiement invalide: " + req.getPaymentMethod());
         }
+        if (paymentMethod != PaymentMethod.ESPECES_LIVRAISON) {
+            throw new IllegalArgumentException("Le paiement par carte n'est pas disponible : choisissez le paiement à la livraison.");
+        }
 
-        // 4. Build order
+        if (req.getItems().size() > MAX_LINES) {
+            throw new IllegalArgumentException("Trop d'articles dans une seule commande.");
+        }
+
+        // 4. Build order — rattachée au compte connecté, jamais à un userId fourni par le navigateur
         Order order = Order.builder()
                 .reference(generateReference())
-                .email(req.getEmail().trim())
-                .firstName(req.getFirstName().trim())
-                .lastName(req.getLastName().trim())
-                .phone(req.getPhone())
-                .address(req.getAddress().trim())
-                .city(req.getCity().trim())
-                .postalCode(req.getPostalCode().trim())
-                .gouvernorat(req.getGouvernorat())
+                .email(customer.getEmail())
+                .firstName(clip(req.getFirstName().trim(), 100))
+                .lastName(clip(req.getLastName().trim(), 100))
+                .phone(clip(req.getPhone(), 30))
+                .address(clip(req.getAddress().trim(), 255))
+                .city(clip(req.getCity().trim(), 100))
+                .postalCode(clip(req.getPostalCode().trim(), 20))
+                .gouvernorat(clip(req.getGouvernorat(), 100))
                 .shippingZoneName(zone.getNom())
                 .shippingCost(zone.getCout())
                 .paymentMethod(paymentMethod)
                 .tvaRate(tvaRate)
                 .status(OrderStatus.EN_ATTENTE)
+                .user(customer)
                 .build();
 
-        // Link user if logged in
-        if (req.getUserId() != null) {
-            userRepository.findById(req.getUserId()).ifPresent(order::setUser);
-        }
-
-        // 5. Build order items
+        // 5. Lignes : produit, prix et image viennent du catalogue
         double subtotal = 0.0;
+        java.util.Map<Long, Integer> quantities = new java.util.HashMap<>();
+        java.util.Map<Long, Product> products = new java.util.HashMap<>();
         for (OrderItemRequest itemReq : req.getItems()) {
-            double lineTotal = itemReq.getUnitPrice() * itemReq.getQuantity();
+            int quantity = itemReq.getQuantity();
+            if (quantity < 1 || quantity > MAX_QUANTITY_PER_LINE) {
+                throw new IllegalArgumentException("Quantité invalide.");
+            }
+            Product product = products.computeIfAbsent(itemReq.getProductId(), id -> productRepository.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Un article de votre panier n'existe plus.")));
+            if (!CheckoutPricing.isPurchasable(product)) {
+                throw new IllegalArgumentException(product.getNom() + " n'est plus disponible à la vente.");
+            }
+
+            double unitPrice = CheckoutPricing.unitPrice(product, itemReq.getColor(), itemReq.getSize());
+            if (itemReq.getUnitPrice() != null && Math.abs(itemReq.getUnitPrice() - unitPrice) > 0.01) {
+                throw new IllegalArgumentException(String.format(java.util.Locale.FRANCE,
+                        "Le prix de %s est maintenant de %.2f DT. Retirez-le puis ajoutez-le à nouveau à votre panier.",
+                        product.getNom(), unitPrice));
+            }
+
+            int totalQty = quantities.merge(product.getId(), quantity, Integer::sum);
+            if (product.getStock() < totalQty) {
+                throw new IllegalArgumentException(product.getStock() <= 0
+                        ? product.getNom() + " est épuisé."
+                        : String.format("Stock insuffisant pour %s (%d disponible%s).",
+                                product.getNom(), product.getStock(), product.getStock() > 1 ? "s" : ""));
+            }
+
+            double lineTotal = WalletService.money(unitPrice * quantity);
             OrderItem item = OrderItem.builder()
                     .order(order)
-                    .productId(itemReq.getProductId())
-                    .productName(itemReq.getProductName())
-                    .productSlug(itemReq.getProductSlug())
-                    .color(itemReq.getColor())
-                    .size(itemReq.getSize())
-                    .image(itemReq.getImage())
-                    .unitPrice(itemReq.getUnitPrice())
-                    .quantity(itemReq.getQuantity())
+                    .productId(product.getId())
+                    .productName(product.getNom())
+                    .productSlug(product.getSlug())
+                    .color(clip(itemReq.getColor(), 100))
+                    .size(clip(itemReq.getSize(), 100))
+                    .image(CheckoutPricing.safeImage(product, itemReq.getImage()))
+                    .unitPrice(unitPrice)
+                    .quantity(quantity)
                     .lineTotal(lineTotal)
                     .build();
             order.getItems().add(item);
             subtotal += lineTotal;
         }
+        subtotal = WalletService.money(subtotal);
 
-        // 6. Coupon discount (applied on subtotal, before shipping)
+        // 6. Coupon : toutes les règles (dates, limites, minimum, segment, périmètre) vérifiées ici
         double couponDiscount = 0.0;
         String couponCode = null;
+        boolean freeShipping = false;
         if (req.getCouponCode() != null && !req.getCouponCode().isBlank()) {
-            Coupon coupon = couponRepository.findByCode(req.getCouponCode().trim().toUpperCase())
-                    .orElse(null);
-            if (coupon != null && "actif".equals(coupon.getStatut())) {
-                couponCode = coupon.getCode();
-                if ("pourcentage".equals(coupon.getType())) {
-                    couponDiscount = Math.round(subtotal * coupon.getValeur()) / 100.0;
-                } else if ("fixe".equals(coupon.getType())) {
-                    couponDiscount = Math.min(coupon.getValeur(), subtotal);
-                }
-            }
+            CouponService.AppliedCoupon applied = couponService.applyToOrder(req.getCouponCode(), customer, order.getItems(), products);
+            couponCode = applied.code();
+            couponDiscount = applied.discount();
+            freeShipping = applied.freeShipping();
         }
+        double shippingCost = freeShipping ? 0.0 : zone.getCout();
+        order.setShippingCost(shippingCost);
 
-        double subtotalAfterCoupon = subtotal - couponDiscount;
+        double subtotalAfterCoupon = WalletService.money(subtotal - couponDiscount);
 
-        // Record coupon usage after subtotalAfterCoupon is known
+        // Record coupon usage (same transaction: rolled back if the order fails)
         if (couponCode != null) {
-            Coupon coupon = couponRepository.findByCode(couponCode).orElse(null);
-            if (coupon != null) {
-                couponService.useCoupon(coupon.getId(), req.getUserId(), subtotalAfterCoupon);
-            }
+            Coupon coupon = couponRepository.findByCode(couponCode).orElseThrow();
+            couponService.useCoupon(coupon.getId(), customer.getId(), subtotalAfterCoupon);
         }
 
         // 7. Calculate totals (TVA is INCLUDED in selling price — prices are TTC)
         double tvaAmount = Math.round(subtotalAfterCoupon * tvaRate) / 100.0;
-        double total = subtotalAfterCoupon + zone.getCout(); // TVA already in subtotal
+        double total = WalletService.money(subtotalAfterCoupon + shippingCost); // TVA already in subtotal
 
         order.setCouponCode(couponCode);
         order.setCouponDiscount(couponDiscount);
         order.setSubtotal(subtotal);
         order.setTvaAmount(tvaAmount);
         order.setTotal(total);
+
+        // 7b. Carte cadeau puis avoir boutique, déduits du total (livraison comprise)
+        double remaining = total;
+        if (req.getGiftCardCode() != null && !req.getGiftCardCode().isBlank()) {
+            double used = walletService.redeemGiftCard(req.getGiftCardCode(), remaining);
+            order.setGiftCardCode(WalletService.normalizeCode(req.getGiftCardCode()));
+            order.setGiftCardAmount(used);
+            remaining = WalletService.money(remaining - used);
+        }
+        if (Boolean.TRUE.equals(req.getUseStoreCredit())) {
+            if (customerEmail == null) {
+                throw new IllegalArgumentException("Connectez-vous pour utiliser votre avoir.");
+            }
+            double used = walletService.spendStoreCredit(customerEmail, remaining, order.getReference());
+            order.setStoreCreditAmount(used);
+            remaining = WalletService.money(remaining - used);
+        }
+        order.setAmountDue(Math.max(0.0, remaining));
 
         Order saved = orderRepository.save(order);
 
@@ -198,11 +260,34 @@ public class OrderService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Statut invalide: " + statusStr);
         }
+        if (previousStatus == newStatus) {
+            return mapToResponse(order);
+        }
+        // Une commande annulée ou remboursée est close : la rouvrir permettrait de restituer
+        // deux fois le stock, la carte cadeau et l'avoir.
+        if (previousStatus == OrderStatus.ANNULEE || previousStatus == OrderStatus.REMBOURSEE) {
+            throw new IllegalArgumentException("Cette commande est close (" + previousStatus.name().toLowerCase()
+                    + ") : son statut ne peut plus changer.");
+        }
+        if (newStatus == OrderStatus.ANNULEE
+                && returnRequestRepository.existsByOrderIdAndStatus(order.getId(), com.ecommerce.enums.ReturnStatus.REMBOURSE)) {
+            throw new IllegalArgumentException("Un article de cette commande a déjà été remboursé : elle ne peut plus être annulée.");
+        }
         order.setStatus(newStatus);
+        if (newStatus == OrderStatus.LIVREE) {
+            order.setDeliveredAt(LocalDateTime.now()); // départ du délai de retour
+        }
 
         // Restore stock when an order is cancelled (only if it wasn't already
         // cancelled)
         if (newStatus == OrderStatus.ANNULEE && previousStatus != OrderStatus.ANNULEE) {
+            // Rendre au client ce qu'il a payé en carte cadeau / avoir
+            if (order.getGiftCardCode() != null && order.getGiftCardAmount() != null && order.getGiftCardAmount() > 0) {
+                walletService.restoreGiftCard(order.getGiftCardCode(), order.getGiftCardAmount());
+            }
+            if (order.getStoreCreditAmount() != null && order.getStoreCreditAmount() > 0) {
+                walletService.restoreStoreCreditForOrder(order.getReference(), order.getStoreCreditAmount(), order.getEmail());
+            }
             for (OrderItem item : order.getItems()) {
                 if (item.getProductId() != null) {
                     productRepository.findById(item.getProductId()).ifPresent(product -> {
@@ -217,6 +302,27 @@ public class OrderService {
     }
 
     // ── Helpers ──
+
+    private static String clip(String value, int max) {
+        if (value == null) return null;
+        return value.length() > max ? value.substring(0, max) : value;
+    }
+
+    /** Zone ouverte qui couvre le gouvernorat (même règle que le panier). */
+    private ShippingZone resolveShippingZone(String gouvernorat) {
+        if (gouvernorat == null || gouvernorat.isBlank()) {
+            throw new IllegalArgumentException("Choisissez votre gouvernorat.");
+        }
+        String wanted = gouvernorat.trim().toLowerCase(java.util.Locale.ROOT);
+        return shippingZoneRepository.findAllByOrderByIdAsc().stream()
+                .filter(z -> "Ouverte".equals(z.getStatut()) && z.getRegions() != null)
+                .filter(z -> java.util.Arrays.stream(z.getRegions().split(","))
+                        .map(r -> r.trim().toLowerCase(java.util.Locale.ROOT))
+                        .anyMatch(wanted::equals))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Aucune zone de livraison ne couvre « " + gouvernorat.trim() + " » pour le moment."));
+    }
 
     private String generateReference() {
         String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
@@ -257,10 +363,17 @@ public class OrderService {
                 .total(o.getTotal())
                 .couponCode(o.getCouponCode())
                 .couponDiscount(o.getCouponDiscount())
+                .giftCardCode(o.getGiftCardCode())
+                .giftCardAmount(o.getGiftCardAmount() == null ? 0.0 : o.getGiftCardAmount())
+                .storeCreditAmount(o.getStoreCreditAmount() == null ? 0.0 : o.getStoreCreditAmount())
+                .amountDue(o.getAmountDue() == null ? o.getTotal() : o.getAmountDue())
                 .paymentMethod(o.getPaymentMethod().name())
                 .status(o.getStatus().name())
                 .items(items)
                 .createdAt(o.getCreatedAt())
+                .deliveredAt(o.getStatus() == OrderStatus.LIVREE ? ReturnPolicyService.deliveredAt(o) : null)
+                .returnDeadline(returnPolicyService.deadlineFor(o))
+                .returnOpen(returnPolicyService.isOpen(o))
                 .build();
     }
 }

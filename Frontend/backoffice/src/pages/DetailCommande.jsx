@@ -285,6 +285,30 @@ export default function DetailCommande() {
                 <span className="font-black text-xs text-slate-500 uppercase tracking-widest">Total final</span>
                 <span className="text-2xl font-black text-brand">{(order.total || 0).toFixed(2)} DT</span>
               </div>
+              {order.giftCardAmount > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm">redeem</span>
+                    Carte cadeau : <span className="font-mono font-bold">{order.giftCardCode}</span>
+                  </span>
+                  <span className="font-medium text-slate-700">-{order.giftCardAmount.toFixed(2)} DT</span>
+                </div>
+              )}
+              {order.storeCreditAmount > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
+                    Avoir boutique
+                  </span>
+                  <span className="font-medium text-slate-700">-{order.storeCreditAmount.toFixed(2)} DT</span>
+                </div>
+              )}
+              {(order.giftCardAmount > 0 || order.storeCreditAmount > 0) && (
+                <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
+                  <span className="font-black text-xs text-slate-500 uppercase tracking-widest">À encaisser à la livraison</span>
+                  <span className="text-lg font-black text-slate-800">{(order.amountDue ?? order.total ?? 0).toFixed(2)} DT</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

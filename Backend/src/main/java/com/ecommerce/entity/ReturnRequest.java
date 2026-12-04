@@ -69,6 +69,17 @@ public class ReturnRequest {
     @Builder.Default
     private ReturnStatus status = ReturnStatus.EN_ATTENTE;
 
+    // Remboursement (renseigné quand le statut passe à REMBOURSE)
+    @Column(length = 20)
+    private String refundMethod;
+
+    private Double refundAmount;
+
+    /** Code de la carte cadeau émise, ou référence du mouvement d'avoir. */
+    private String refundReference;
+
+    private LocalDateTime refundedAt;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

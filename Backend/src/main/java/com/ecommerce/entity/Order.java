@@ -82,6 +82,17 @@ public class Order {
     @Builder.Default
     private Double couponDiscount = 0.0;
 
+    // ── Carte cadeau / avoir (déduits du total ; null sur les anciennes commandes) ──
+    @Column(length = 32)
+    private String giftCardCode;
+
+    private Double giftCardAmount;
+
+    private Double storeCreditAmount;
+
+    /** Reste à payer = total − carte cadeau − avoir. */
+    private Double amountDue;
+
     // ── Payment ──
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -102,6 +113,10 @@ public class Order {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
+
+    /** Passage au statut « livrée » : point de départ du délai de retour. */
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

@@ -11,4 +11,6 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     List<ReturnRequest> findByCustomerEmailOrderByCreatedAtDesc(String email);
 
     boolean existsByOrderIdAndOrderItemId(Long orderId, Long orderItemId);
+
+    boolean existsByOrderIdAndStatus(Long orderId, com.ecommerce.enums.ReturnStatus status);
 }

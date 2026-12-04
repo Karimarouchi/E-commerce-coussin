@@ -7,11 +7,13 @@ import com.ecommerce.dto.response.OrderResponse;
 import com.ecommerce.dto.response.ReturnResponse;
 import com.ecommerce.dto.response.ReviewResponse;
 import com.ecommerce.dto.response.UserResponse;
+import com.ecommerce.dto.response.WalletResponse;
 import com.ecommerce.security.UserPrincipal;
 import com.ecommerce.service.OrderService;
 import com.ecommerce.service.ReturnService;
 import com.ecommerce.service.ReviewService;
 import com.ecommerce.service.UserService;
+import com.ecommerce.service.WalletService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +31,7 @@ public class ProfileController {
     private final OrderService orderService;
     private final ReviewService reviewService;
     private final ReturnService returnService;
+    private final WalletService walletService;
 
     @GetMapping
     public ResponseEntity<UserResponse> getProfile(@AuthenticationPrincipal UserPrincipal principal) {
@@ -64,6 +67,12 @@ public class ProfileController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody ReturnRequestDTO request) {
         return ResponseEntity.ok(returnService.createReturn(principal.getUsername(), request));
+    }
+
+    /** Avoir boutique (solde + historique) et cartes cadeau du client. */
+    @GetMapping("/wallet")
+    public ResponseEntity<WalletResponse> getWallet(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(walletService.getWallet(principal.getUsername()));
     }
 
     @GetMapping("/returns")

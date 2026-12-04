@@ -17,32 +17,49 @@ public class PublicProductController {
 
     @GetMapping
     public ResponseEntity<List<ProductResponse>> getPublicProducts() {
-        return ResponseEntity.ok(productService.getPublicProducts());
+        return ResponseEntity.ok(storefront(productService.getPublicProducts()));
     }
 
     @GetMapping("/category/{categoryId}")
     public ResponseEntity<List<ProductResponse>> getProductsByCategory(@PathVariable Long categoryId) {
-        return ResponseEntity.ok(productService.getPublicProductsByCategory(categoryId));
+        return ResponseEntity.ok(storefront(productService.getPublicProductsByCategory(categoryId)));
     }
 
     @GetMapping("/parent-category/{parentId}")
     public ResponseEntity<List<ProductResponse>> getProductsByParentCategory(@PathVariable Long parentId) {
-        return ResponseEntity.ok(productService.getPublicProductsByParentCategory(parentId));
+        return ResponseEntity.ok(storefront(productService.getPublicProductsByParentCategory(parentId)));
     }
 
     @GetMapping("/collection/{collectionSlug}")
     public ResponseEntity<List<ProductResponse>> getProductsByCollection(@PathVariable String collectionSlug) {
-        return ResponseEntity.ok(productService.getPublicProductsByCollectionSlug(collectionSlug));
+        return ResponseEntity.ok(storefront(productService.getPublicProductsByCollectionSlug(collectionSlug)));
     }
 
     @GetMapping("/{slug}")
     public ResponseEntity<ProductResponse> getProductBySlug(@PathVariable String slug) {
-        return ResponseEntity.ok(productService.getProductBySlug(slug));
+        ProductResponse p = productService.getProductBySlug(slug);
+        // Brouillons / produits masqués : invisibles côté boutique, même par leur slug
+        if (!"actif".equalsIgnoreCase(p.getStatut()) || !p.isVisibleSite()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(storefront(p));
     }
 
     @GetMapping("/nouveautes")
     public ResponseEntity<List<ProductResponse>> getNouveautes(
             @RequestParam(required = false) String gender) {
-        return ResponseEntity.ok(productService.getPublicProductsNouveautes(gender));
+        return ResponseEntity.ok(storefront(productService.getPublicProductsNouveautes(gender)));
+    }
+
+    /** Le prix d'achat et la marge sont des données internes : jamais envoyées au navigateur. */
+    private static ProductResponse storefront(ProductResponse p) {
+        p.setCostPrice(0);
+        p.setMarginPct(0);
+        return p;
+    }
+
+    private static List<ProductResponse> storefront(List<ProductResponse> list) {
+        list.forEach(PublicProductController::storefront);
+        return list;
     }
 }

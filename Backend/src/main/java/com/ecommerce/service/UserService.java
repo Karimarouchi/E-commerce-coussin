@@ -37,13 +37,14 @@ public class UserService {
 
     // ── Admin: Create user ────────────────────────────────────────────────────
     @Transactional
-    public UserResponse createUser(CreateUserRequest request) {
+    public UserResponse createUser(CreateUserRequest request, com.ecommerce.security.UserPrincipal actor) {
         if (userRepository.existsByEmailIgnoreCase(request.getEmail())) {
             throw new IllegalArgumentException("Cet email est déjà utilisé");
         }
 
         Role role = roleRepository.findByName(request.getRole().toUpperCase().trim())
                 .orElseThrow(() -> new RuntimeException("Rôle non trouvé: " + request.getRole()));
+        assertCanGrant(actor, role);
 
         Segment segment = null;
         if (request.getSegment() != null && !request.getSegment().isBlank()) {
@@ -56,7 +57,10 @@ public class UserService {
 
         String encodedPassword;
         if (request.isSendInvite() || request.getPassword() == null || request.getPassword().isBlank()) {
-            encodedPassword = passwordEncoder.encode("TempPass@" + System.currentTimeMillis());
+            // Mot de passe temporaire imprévisible (l'invité le réinitialise)
+            byte[] random = new byte[24];
+            new java.security.SecureRandom().nextBytes(random);
+            encodedPassword = passwordEncoder.encode(java.util.Base64.getUrlEncoder().encodeToString(random));
         } else {
             encodedPassword = passwordEncoder.encode(request.getPassword());
         }
@@ -85,8 +89,17 @@ public class UserService {
 
     // ── Admin: Update user ────────────────────────────────────────────────────
     @Transactional
-    public UserResponse updateUser(Long id, UpdateUserRequest request) {
+    public UserResponse updateUser(Long id, UpdateUserRequest request, com.ecommerce.security.UserPrincipal actor) {
         User user = findUserOrThrow(id);
+        assertCanManage(actor, user);
+        boolean self = actor != null && actor.getId().equals(user.getId());
+        if (self && request.getStatus() != null && request.getStatus() != user.getStatus()) {
+            throw new IllegalArgumentException("Vous ne pouvez pas modifier le statut de votre propre compte.");
+        }
+        if (self && request.getRole() != null
+                && !request.getRole().trim().equalsIgnoreCase(user.getRole().getName())) {
+            throw new IllegalArgumentException("Vous ne pouvez pas modifier votre propre rôle.");
+        }
 
         if (request.getFirstName() != null)
             user.setFirstName(request.getFirstName());
@@ -122,6 +135,7 @@ public class UserService {
         if (request.getRole() != null) {
             Role newRole = roleRepository.findByName(request.getRole().toUpperCase().trim())
                     .orElseThrow(() -> new RuntimeException("Rôle non trouvé: " + request.getRole()));
+            assertCanGrant(actor, newRole);
             user.setRole(newRole);
         }
         if (request.getNote() != null)
@@ -133,11 +147,36 @@ public class UserService {
 
     // ── Admin: Delete user ────────────────────────────────────────────────────
     @Transactional
-    public void deleteUser(Long id) {
+    public void deleteUser(Long id, com.ecommerce.security.UserPrincipal actor) {
         User user = findUserOrThrow(id);
+        assertCanManage(actor, user);
+        if (actor != null && actor.getId().equals(user.getId())) {
+            throw new IllegalArgumentException("Vous ne pouvez pas supprimer votre propre compte.");
+        }
         refreshTokenRepository.deleteByUserId(id);
         couponUsageRepository.deleteByUserId(id);
         userRepository.delete(user);
+    }
+
+    // ── Contrôle des privilèges : seul un SUPER_ADMIN gère les SUPER_ADMIN ──
+    private static boolean isSuperAdmin(com.ecommerce.security.UserPrincipal actor) {
+        return actor != null && actor.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
+    }
+
+    private static void assertCanGrant(com.ecommerce.security.UserPrincipal actor, Role role) {
+        if ("SUPER_ADMIN".equalsIgnoreCase(role.getName()) && !isSuperAdmin(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Seul un super administrateur peut attribuer ce rôle.");
+        }
+    }
+
+    private static void assertCanManage(com.ecommerce.security.UserPrincipal actor, User target) {
+        if (target.getRole() != null && "SUPER_ADMIN".equalsIgnoreCase(target.getRole().getName())
+                && !isSuperAdmin(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Seul un super administrateur peut modifier ce compte.");
+        }
     }
 
     // ── Admin: Get user by ID ─────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import PageHeader from '../components/ui/PageHeader'
 import CustomSelect from '../components/ui/CustomSelect'
 import apiClient from '../api/apiClient'
 import ImageLightbox from '../components/ui/ImageLightbox'
+import { pageContentApi } from '../api/pageContentApi'
 
 const STATUS_LABELS = {
   EN_ATTENTE: 'En attente',
@@ -33,7 +34,7 @@ const raisonOptions = [
   'Autre',
 ]
 
-const modeOptions = ['Mode original', 'Virement bancaire', 'Avoir boutique', 'Carte cadeau']
+const modeOptions = ['Avoir boutique', 'Carte cadeau', 'Mode original', 'Virement bancaire']
 const eligibiliteOptions = ['Neufs avec etiquettes', 'Neufs sans etiquettes', 'Occasion acceptable', 'Tout etat']
 const fraisOptions = ['Gratuit (Tunisie)', 'A la charge du client', 'Forfait 5 DT', 'Selon transporteur']
 
@@ -90,16 +91,151 @@ function EmptyThumb({ className = 'w-16 h-16' }) {
   )
 }
 
-/** Boutons d'action selon le statut — partagés entre le panneau et la vue complète. */
-function ReturnActions({ request, onChange, busy }) {
-  const btn = 'flex-1 py-2.5 rounded-xl font-medium text-sm transition disabled:opacity-50 disabled:pointer-events-none'
-  if (request.status === 'REMBOURSE') {
-    return (
-      <div className="text-center py-3 bg-green-50 rounded-xl text-green-700 font-medium text-sm">
-        <span className="material-symbols-outlined align-middle mr-1 text-base">check_circle</span> Remboursement effectué
+const REFUND_METHODS = [
+  {
+    key: 'AVOIR', label: 'Avoir boutique', icon: 'account_balance_wallet', auto: true,
+    hint: 'Crédité immédiatement sur le compte du client, utilisable dès sa prochaine commande.',
+  },
+  {
+    key: 'CARTE_CADEAU', label: 'Carte cadeau', icon: 'redeem', auto: true,
+    hint: 'Une carte cadeau (code unique, valable 12 mois) est créée au nom du client et apparaît dans son profil.',
+  },
+  {
+    key: 'MODE_ORIGINAL', label: 'Mode original', icon: 'payments', auto: false,
+    hint: 'À rembourser vous-même (espèces, carte…). Le retour est seulement marqué comme remboursé.',
+  },
+  {
+    key: 'VIREMENT', label: 'Virement bancaire', icon: 'account_balance', auto: false,
+    hint: 'À effectuer depuis votre banque. Le retour est seulement marqué comme remboursé.',
+  },
+]
+const methodByLabel = (label) => REFUND_METHODS.find((m) => m.label === label || m.key === label) || REFUND_METHODS[2]
+
+/** Choix du mode et du montant avant de rembourser. */
+function RefundDialog({ request, defaultMethod, busy, onCancel, onConfirm }) {
+  const max = Number(request.amount || 0)
+  const [method, setMethod] = useState(methodByLabel(defaultMethod).key)
+  const [amount, setAmount] = useState(max.toFixed(2))
+  const value = Number(String(amount).replace(',', '.'))
+  const invalid = !(value > 0) || value > max + 0.0005
+  const current = REFUND_METHODS.find((m) => m.key === method)
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel, busy])
+
+  return createPortal(
+    <div className="fixed inset-0 z-[8500] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Rembourser le retour">
+      <div className="absolute inset-0 bg-slate-900/50" onClick={() => !busy && onCancel()} />
+      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100">
+          <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Rembourser</p>
+          <h3 className="font-bold text-slate-800">{request.productName}</h3>
+          <p className="text-xs text-slate-400">{request.customerName} · {request.reference}</p>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div>
+            <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">Mode de remboursement</p>
+            <div className="grid grid-cols-2 gap-2">
+              {REFUND_METHODS.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => setMethod(m.key)}
+                  className={`text-left p-3 rounded-xl border transition ${method === m.key ? 'border-badge bg-badge/5 ring-1 ring-badge' : 'border-slate-200 hover:border-slate-300'}`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span className={`material-symbols-outlined text-[20px] ${method === m.key ? 'text-badge' : 'text-slate-400'}`}>{m.icon}</span>
+                    <span className="text-sm font-semibold text-slate-700">{m.label}</span>
+                  </span>
+                  <span className={`mt-1 block text-[10px] font-semibold uppercase tracking-wider ${m.auto ? 'text-badge' : 'text-slate-400'}`}>
+                    {m.auto ? 'Automatique' : 'Manuel'}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-slate-500 leading-relaxed flex gap-2">
+              <span className="material-symbols-outlined text-base text-slate-400">info</span>
+              {current?.hint}
+            </p>
+          </div>
+
+          <div>
+            <label className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2 block" htmlFor="refund-amount">Montant</label>
+            <div className="flex items-center gap-3">
+              <div className="relative flex-1">
+                <input
+                  id="refund-amount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  max={max}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className={`w-full border rounded-lg p-2.5 pr-12 text-sm font-semibold ${invalid ? 'border-red-300' : 'border-slate-200'}`}
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">DT</span>
+              </div>
+              <button type="button" onClick={() => setAmount(max.toFixed(2))} className="text-xs font-semibold text-badge hover:underline whitespace-nowrap">
+                Totalité ({max.toFixed(2)} DT)
+              </button>
+            </div>
+            {invalid && <p className="mt-1 text-xs text-red-500">Entre 0 et {max.toFixed(2)} DT (montant de l'article).</p>}
+          </div>
+        </div>
+
+        <div className="px-6 py-4 border-t border-slate-100 flex gap-2 justify-end">
+          <button disabled={busy} onClick={onCancel} className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50">
+            Annuler
+          </button>
+          <button
+            disabled={busy || invalid}
+            onClick={() => onConfirm({ refundMethod: method, refundAmount: Math.round(value * 1000) / 1000 })}
+            className="px-5 py-2.5 rounded-xl bg-badge text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
+          >
+            {busy && <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>}
+            Rembourser {invalid ? '' : `${value.toFixed(2)} DT`}
+          </button>
+        </div>
       </div>
-    )
+    </div>,
+    document.body,
+  )
+}
+
+/** Ce qui a été fait au remboursement (mode, montant, code de carte). */
+function RefundSummary({ request }) {
+  const m = REFUND_METHODS.find((x) => x.key === request.refundMethod)
+  const copy = () => {
+    navigator.clipboard?.writeText(request.refundReference).then(() => toast.success('Code copié')).catch(() => {})
   }
+  return (
+    <div className="rounded-xl bg-green-50 text-green-800 p-3 text-sm">
+      <p className="font-semibold flex items-center gap-1.5">
+        <span className="material-symbols-outlined text-base">check_circle</span>
+        Remboursé {request.refundAmount != null ? `${Number(request.refundAmount).toFixed(2)} DT` : ''}
+        {m ? ` · ${m.label}` : ''}
+      </p>
+      {request.refundMethod === 'CARTE_CADEAU' && request.refundReference && (
+        <button type="button" onClick={copy} className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-xs bg-white/70 px-2 py-1 rounded-md hover:bg-white" title="Copier le code">
+          {request.refundReference}
+          <span className="material-symbols-outlined text-sm">content_copy</span>
+        </button>
+      )}
+      {request.refundMethod === 'AVOIR' && <p className="text-xs mt-1 text-green-700">Crédité sur l'avoir du client.</p>}
+      {m && !m.auto && <p className="text-xs mt-1 text-green-700">Paiement effectué hors du site.</p>}
+      {request.refundedAt && <p className="text-[11px] mt-1 text-green-700/70">{formatDateTime(request.refundedAt)}</p>}
+    </div>
+  )
+}
+
+/** Boutons d'action selon le statut — partagés entre le panneau et la vue complète. */
+function ReturnActions({ request, onChange, onRefund, busy }) {
+  const btn = 'flex-1 py-2.5 rounded-xl font-medium text-sm transition disabled:opacity-50 disabled:pointer-events-none'
+  if (request.status === 'REMBOURSE') return <RefundSummary request={request} />
   if (request.status === 'FERME') {
     return (
       <div className="text-center py-3 bg-slate-50 rounded-xl text-slate-500 font-medium text-sm">
@@ -120,14 +256,14 @@ function ReturnActions({ request, onChange, busy }) {
             Marquer inspecté
           </button>
         ) : (
-          <button disabled={busy} onClick={() => onChange(request.id, 'REMBOURSE')}
+          <button disabled={busy} onClick={() => onRefund(request)}
             className={`${btn} bg-badge text-white hover:opacity-90`}>
             Rembourser
           </button>
         )}
       </div>
       {request.status === 'EN_ATTENTE' && (
-        <button disabled={busy} onClick={() => onChange(request.id, 'REMBOURSE')}
+        <button disabled={busy} onClick={() => onRefund(request)}
           className={`${btn} w-full bg-badge text-white hover:opacity-90 flex items-center justify-center gap-2`}>
           Approuver & Rembourser
         </button>
@@ -168,7 +304,7 @@ function StatusTrack({ status }) {
 }
 
 /** Vue complète d'une demande de retour, pour l'inspecter avant de décider. */
-function ReturnDetailModal({ request, onClose, onChange, busy, onOpenImage, lightboxOpen, onOpenOrder }) {
+function ReturnDetailModal({ request, onClose, onChange, onRefund, busy, onOpenImage, lightboxOpen, onOpenOrder }) {
   const images = evidenceImages(request)
   const proofs = images.filter((i) => !i.reference)
   const [active, setActive] = useState(0)
@@ -179,7 +315,7 @@ function ReturnDetailModal({ request, onClose, onChange, busy, onOpenImage, ligh
   }, [request?.id])
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !lightboxOpen) onClose() }
+    const onKey = (e) => { if (e.key === 'Escape' && !lightboxOpen && !document.querySelector('[aria-label="Rembourser le retour"]')) onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, lightboxOpen])
@@ -342,7 +478,7 @@ function ReturnDetailModal({ request, onClose, onChange, busy, onOpenImage, ligh
         {/* Décision */}
         <div className="px-6 py-4 border-t border-slate-100 bg-white">
           <div className="sm:max-w-md sm:ml-auto">
-            <ReturnActions request={request} onChange={onChange} busy={busy} />
+            <ReturnActions request={request} onChange={onChange} onRefund={onRefund} busy={busy} />
           </div>
         </div>
       </div>
@@ -362,6 +498,8 @@ export default function Retours() {
   const [lightbox, setLightbox] = useState(null) // { images, index }
   const [busy, setBusy] = useState(false)
   const closeDetail = useCallback(() => setDetailOpen(false), [])
+  const [refundTarget, setRefundTarget] = useState(null)
+  const closeRefund = useCallback(() => setRefundTarget(null), [])
 
   const [editingPolitique, setEditingPolitique] = useState(false)
   const [politique, setPolitique] = useState({
@@ -374,6 +512,18 @@ export default function Retours() {
   const [politiqueDraft, setPolitiqueDraft] = useState(politique)
 
   useEffect(() => { fetchReturns() }, [])
+
+  // Politique enregistrée (Apparence → contenu « retours ») — son mode sert de choix par défaut
+  useEffect(() => {
+    pageContentApi.getAll()
+      .then((pages) => {
+        if (pages?.retours) {
+          setPolitique((p) => ({ ...p, ...pages.retours }))
+          setPolitiqueDraft((p) => ({ ...p, ...pages.retours }))
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const fetchReturns = async () => {
     try {
@@ -388,18 +538,31 @@ export default function Retours() {
     }
   }
 
-  const handleStatusChange = async (id, newStatus) => {
+  const handleStatusChange = async (id, newStatus, refund = null) => {
     setBusy(true)
     try {
-      await apiClient.patch(`/admin/returns/${id}/status`, { status: newStatus })
-      toast.success(`Statut mis à jour : ${STATUS_LABELS[newStatus]}`)
+      const { data } = await apiClient.patch(`/admin/returns/${id}/status`, { status: newStatus, ...(refund || {}) })
+      if (newStatus === 'REMBOURSE') {
+        const m = REFUND_METHODS.find((x) => x.key === data.refundMethod)
+        toast.success(
+          data.refundMethod === 'CARTE_CADEAU'
+            ? `Carte cadeau ${data.refundReference} créée pour ${data.customerName}`
+            : data.refundMethod === 'AVOIR'
+              ? `${Number(data.refundAmount).toFixed(2)} DT crédités sur l'avoir de ${data.customerName}`
+              : `Retour marqué remboursé (${m?.label || 'manuel'})`,
+        )
+      } else {
+        toast.success(`Statut mis à jour : ${STATUS_LABELS[newStatus]}`)
+      }
       await fetchReturns()
-      setSelected(prev => prev?.id === id ? { ...prev, status: newStatus } : prev)
-    } catch {
-      toast.error('Erreur lors de la mise à jour du statut')
+      setSelected(prev => prev?.id === id ? { ...prev, ...data } : prev)
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Erreur lors de la mise à jour du statut')
+      return false
     } finally {
       setBusy(false)
     }
+    return true
   }
 
   const openDetail = (r) => {
@@ -407,10 +570,15 @@ export default function Retours() {
     setDetailOpen(true)
   }
 
-  const handleSavePolitique = () => {
-    setPolitique(politiqueDraft)
-    setEditingPolitique(false)
-    toast.success('Politique de retour mise à jour.')
+  const handleSavePolitique = async () => {
+    try {
+      await pageContentApi.save('retours', politiqueDraft)
+      setPolitique(politiqueDraft)
+      setEditingPolitique(false)
+      toast.success('Politique de retour enregistrée.')
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "La politique n'a pas pu être enregistrée.")
+    }
   }
   const handleCancelPolitique = () => {
     setPolitiqueDraft(politique)
@@ -420,7 +588,7 @@ export default function Retours() {
   const enAttente = returns.filter(r => r.status === 'EN_ATTENTE').length
   const inspectes = returns.filter(r => r.status === 'INSPECTE').length
   const rembourses = returns.filter(r => r.status === 'REMBOURSE').length
-  const totalRembourse = returns.filter(r => r.status === 'REMBOURSE').reduce((s, r) => s + (r.amount || 0), 0)
+  const totalRembourse = returns.filter(r => r.status === 'REMBOURSE').reduce((s, r) => s + (r.refundAmount ?? r.amount ?? 0), 0)
 
   const kpiData = [
     { label: 'Demandes en attente', value: String(enAttente), icon: 'pending_actions', iconBg: 'bg-amber-50 text-amber-500', sub: enAttente > 0 ? 'À traiter' : 'Aucune', subColor: enAttente > 0 ? 'text-amber-500' : 'text-slate-400' },
@@ -695,7 +863,7 @@ export default function Retours() {
 
                 {/* Actions */}
                 <div className="pt-3 border-t border-slate-100">
-                  <ReturnActions request={selected} onChange={handleStatusChange} busy={busy} />
+                  <ReturnActions request={selected} onChange={handleStatusChange} onRefund={setRefundTarget} busy={busy} />
                 </div>
               </div>
             </div>
@@ -714,9 +882,22 @@ export default function Retours() {
           busy={busy}
           onClose={closeDetail}
           onChange={handleStatusChange}
+          onRefund={setRefundTarget}
           onOpenImage={(images, index) => setLightbox({ images, index })}
           lightboxOpen={!!lightbox}
           onOpenOrder={(orderId) => navigate(`/commandes/${orderId}`)}
+        />
+      )}
+      {refundTarget && (
+        <RefundDialog
+          request={refundTarget}
+          defaultMethod={politique.remboursement}
+          busy={busy}
+          onCancel={closeRefund}
+          onConfirm={async (refund) => {
+            const done = await handleStatusChange(refundTarget.id, 'REMBOURSE', refund)
+            if (done) setRefundTarget(null)
+          }}
         />
       )}
       {lightbox && (

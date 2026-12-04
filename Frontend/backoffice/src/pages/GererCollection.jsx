@@ -9,6 +9,9 @@ import { categoryApi } from '../api/categoryApi'
 import { productApi } from '../api/productApi'
 import { uploadFileFromPc } from '../utils/uploadFile'
 import UploadProgressBar from '../components/ui/UploadProgressBar'
+import { FRONTOFFICE_URL } from '../config'
+
+const FRONTOFFICE_HOST = FRONTOFFICE_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '')
 import {
   useFoPreviewTheme,
   FoPreviewPanel,
@@ -48,12 +51,6 @@ function Input({ className = '', ...props }) {
   )
 }
 
-const performanceOptions = [
-  { value: 'standard', label: 'Standard' },
-  { value: 'best-sellers', label: 'Best Sellers' },
-  { value: 'nouveautes', label: 'Nouveautés' },
-]
-
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function GererCollection() {
   const { id } = useParams()
@@ -69,11 +66,6 @@ export default function GererCollection() {
   const [nom, setNom] = useState('')
   const [slug, setSlug] = useState('')
   const [description, setDescription] = useState('')
-  const [type, setType] = useState('manuel')
-
-  // Règles dynamiques
-  const [tags, setTags] = useState('')
-  const [prixMax, setPrixMax] = useState('')
   const [performance, setPerformance] = useState('standard')
 
   // Paramètres
@@ -134,9 +126,6 @@ export default function GererCollection() {
       setNom(col.nom || '')
       setSlug(col.slug || '')
       setDescription(col.description || '')
-      setType(col.type || 'manuel')
-      setTags(col.tags || '')
-      setPrixMax(col.prixMax ?? '')
       setPerformance(col.performance || 'standard')
       setStatut(col.statut || 'active')
       setFeatured(col.featured || false)
@@ -150,8 +139,13 @@ export default function GererCollection() {
       setLinkedCategories(col.linkedCategories || [])
       setImageUrl(col.imageUrl || '')
       setBentoImageUrl(col.bannerUrl || '')
-      setMetaTitle(col.metaTitle || '')
-      setMetaDescription(col.metaDescription || '')
+      // SEO vide → valeurs proposées à partir du nom et de la description
+      const name = String(col.nom || '').trim()
+      const desc = String(col.description || '').replace(/\s+/g, ' ').trim()
+      setMetaTitle(col.metaTitle || (name ? `${name} — Collection` : ''))
+      setMetaDescription(
+        col.metaDescription || (desc ? desc.slice(0, 160) : name ? `Découvrez notre collection ${name}. Pièces exclusives et sélection raffinée.` : ''),
+      )
       setAllCategories(cats)
       setExistingCollections(allCols)
       setAllProducts(products)
@@ -256,8 +250,8 @@ export default function GererCollection() {
     setSaving(true)
     try {
       await collectionApi.update(id, {
-        nom: nom.trim(), slug, description, imageUrl: imageUrl || null, bannerUrl: bentoImageUrl || null, type,
-        tags: tags || null, prixMax: prixMax ? parseFloat(prixMax) : null,
+        nom: nom.trim(), slug, description, imageUrl: imageUrl || null, bannerUrl: bentoImageUrl || null,
+        type: 'manuel', tags: null, prixMax: null, // toutes les collections sont manuelles
         performance, statut, featured, priorite,
         visHomepage: !!homepagePosition, homepagePosition: homepagePosition || null, visMenu, visMobile,
         menuParentCategory: menuParentCategory || null,
@@ -321,7 +315,7 @@ export default function GererCollection() {
               <div>
                 <Label>Slug</Label>
                 <div className="flex items-center gap-2 bg-slate-50 rounded-lg border border-slate-200 px-3 py-2">
-                  <span className="text-xs text-slate-400 font-mono">/collections/</span>
+                  <span className="text-xs text-slate-400 font-mono">/collection/</span>
                   <input
                     value={slug}
                     onChange={(e) => setSlug(e.target.value)}
@@ -340,54 +334,6 @@ export default function GererCollection() {
                   className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm focus:ring-2 focus:ring-brand focus:border-brand transition-all placeholder:text-slate-400 outline-none resize-none"
                 />
               </div>
-
-              {/* Type */}
-              <div className="pt-4 border-t border-slate-100">
-                <Label>Type de collection</Label>
-                <div className="grid grid-cols-2 gap-4 mt-2">
-                  {[
-                    { value: 'manuel', title: 'Manuel', desc: 'Choisissez les produits un par un' },
-                    { value: 'auto', title: 'Automatique', desc: 'Basé sur des règles dynamiques' },
-                  ].map((opt) => (
-                    <label key={opt.value} onClick={() => setType(opt.value)}
-                      className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                        type === opt.value ? 'border-brand bg-brand/5' : 'border-slate-200 hover:border-slate-300'
-                      }`}>
-                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${type === opt.value ? 'border-brand' : 'border-slate-300'}`}>
-                        {type === opt.value && <div className="w-2 h-2 rounded-full bg-brand" />}
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-800">{opt.title}</p>
-                        <p className="text-[10px] text-slate-500">{opt.desc}</p>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Règles dynamiques — affiché uniquement en mode Automatique */}
-              {type === 'auto' && (
-              <div className="pt-4 border-t border-slate-100 space-y-4">
-                <Label>Règles dynamiques</Label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase">Tags</label>
-                    <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="ex: Été, Promo" />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase">Prix inférieur à</label>
-                    <div className="relative">
-                      <Input type="number" value={prixMax} onChange={(e) => setPrixMax(e.target.value)} placeholder="0.00" className="pr-8" />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">DT</span>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase">Performance</label>
-                    <CustomSelect value={performance} onChange={setPerformance} options={performanceOptions} size="sm" />
-                  </div>
-                </div>
-              </div>
-              )}
             </div>
           </div>
 
@@ -578,8 +524,8 @@ export default function GererCollection() {
             </div>
           </div>
 
-          {/* ── Produits de la collection (Manuel uniquement) ──────── */}
-          {type === 'manuel' && (() => {
+          {/* ── Produits de la collection ─────────────────────────── */}
+          {(() => {
             // Get category IDs from linkedCategories names
             const linkedCatIds = linkedCategories.map(name => allCategories.find(c => c.nom === name)?.id).filter(Boolean)
             const childCatIds = linkedCatIds.filter(id => { const cat = allCategories.find(c => c.id === id); return cat && cat.parentId })
@@ -951,7 +897,7 @@ export default function GererCollection() {
               </>
             }
           >
-            <FoShopPreview theme={theme} url="localhost:3001" categories={navCategories}>
+            <FoShopPreview theme={theme} url={FRONTOFFICE_HOST} categories={navCategories}>
               <div className="p-3">
                 <FoUniverseCard
                   theme={theme}
@@ -976,7 +922,7 @@ export default function GererCollection() {
                   {metaTitle || `Titre de la collection — ${theme.brandName || 'Boutique'}`}
                 </p>
                 <p className="text-[11px] text-brand truncate mt-0.5">
-                  localhost:3001/collections/{slug || 'slug'}
+                  {FRONTOFFICE_HOST}/collection/{slug || 'slug'}
                 </p>
                 <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                   {metaDescription || 'Découvrez notre collection exclusive. Pièces uniques et raffinées.'}

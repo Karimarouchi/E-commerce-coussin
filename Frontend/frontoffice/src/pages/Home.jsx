@@ -11,6 +11,7 @@ import { usePageContent } from '../context/PageContentContext'
  *   1. Hero plein cadre : texte à gauche sur la lumière de la photo, mots empilés à droite.
  *      Toutes les bannières Accueil actives défilent par ordre de priorité, chacune avec
  *      sa durée et sa transition (fade, slide, zoom, ken-burns, blur).
+ *   1b. Collections : celles cochées « Page d'accueil », à leur place dans la grille bento
  *   2. Pièces choisies : les coussins choisis (jusqu'à 12), 3 ou 4 par ligne
  *   2b. Univers (optionnel) : les catégories choisies dans Contenu Accueil
  *   3. Offre : la bannière « Section Promo » active (code promo, livraison offerte…)
@@ -111,8 +112,128 @@ function homeCategories(raw, ids) {
   })
 }
 
+const COLLECTION_SLOTS = ['principale', 'secondaire-haut', 'secondaire-bas']
+
+/**
+ * Collections de l'accueil (grille bento du back-office) : chacune à la place choisie
+ * (Principale, Haut, Bas) ; celles cochées sans place remplissent les places libres.
+ */
+function homeCollections(raw) {
+  const list = (Array.isArray(raw) ? raw : raw?.data || []).filter(
+    (c) => c && hasText(c.nom) && hasText(c.slug) && c.visHomepage !== false && (!c.statut || c.statut === 'active'),
+  )
+  const slots = {}
+  const rest = []
+  list.forEach((c) => {
+    if (COLLECTION_SLOTS.includes(c.homepagePosition) && !slots[c.homepagePosition]) slots[c.homepagePosition] = c
+    else rest.push(c)
+  })
+  COLLECTION_SLOTS.forEach((slot) => {
+    if (!slots[slot] && rest.length) slots[slot] = rest.shift()
+  })
+  return COLLECTION_SLOTS.map((slot) => slots[slot])
+    .filter(Boolean)
+    .map((c) => ({
+      id: c.id,
+      nom: c.nom,
+      description: String(c.description || '').trim(),
+      imageUrl: c.imageUrl || c.bannerUrl || c.mobileImageUrl || null,
+      href: `/collection/${stripSlug(c.slug)}`,
+    }))
+}
+
 function Arrow() {
   return <span className="material-symbols-outlined">arrow_forward</span>
+}
+
+const LIGHT = { color: '#F7F3EC' }
+
+/** Case de la grille bento : photo pleine case, nom (et texte pour la principale) posé dessus. */
+function CollectionCard({ collection, large = false, className = '' }) {
+  return (
+    <Link to={collection.href} className={`group relative block overflow-hidden bg-[#ECE6DC] ${className}`}>
+      {collection.imageUrl ? (
+        <img
+          src={collection.imageUrl}
+          alt={collection.nom}
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.04]"
+        />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant/50">
+          <span className="material-symbols-outlined" style={{ fontSize: 40 }}>weekend</span>
+        </div>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
+      <div className={`absolute inset-x-0 bottom-0 ${large ? 'p-7 lg:p-10' : 'p-6 lg:p-8'}`} style={LIGHT}>
+        <span className="block font-label text-[10px] uppercase tracking-[0.34em] opacity-80 mb-3">Collection</span>
+        <h3
+          className={`font-headline font-light maloo-balance leading-[1.1] ${
+            large ? 'text-[28px] sm:text-[34px] lg:text-[42px]' : 'text-[21px] lg:text-[26px]'
+          }`}
+        >
+          {collection.nom}
+        </h3>
+        {large && collection.description && (
+          <p className="mt-4 max-w-[440px] text-[15px] leading-relaxed opacity-90 line-clamp-2">{collection.description}</p>
+        )}
+        <span className="mt-5 inline-flex items-center gap-2 text-[14px] tracking-[0.02em]">
+          Découvrir la collection
+          <span className="material-symbols-outlined transition-transform duration-300 group-hover:translate-x-1" style={{ fontSize: 16 }}>
+            arrow_forward
+          </span>
+        </span>
+      </div>
+    </Link>
+  )
+}
+
+/**
+ * Section Collections : une seule collection → photo et texte côte à côte ;
+ * deux ou trois → grille bento (Principale à gauche, Haut / Bas à droite).
+ */
+function CollectionsSection({ collections }) {
+  const [main, ...side] = collections
+  return (
+    <section className="w-full bg-surface pt-16 lg:pt-24 pb-4 lg:pb-8" id="collections">
+      <div className="max-w-[1440px] mx-auto px-6 lg:px-20">
+        <div className="mb-7 lg:mb-9">
+          <span className="maloo-eyebrow">{collections.length > 1 ? 'Nos collections' : 'La collection'}</span>
+        </div>
+        {side.length === 0 ? (
+          <Link to={main.href} className="group grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+            <div className="lg:col-span-7 relative aspect-[4/3] overflow-hidden bg-[#ECE6DC]">
+              {main.imageUrl && (
+                <img
+                  src={main.imageUrl}
+                  alt={main.nom}
+                  loading="lazy"
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.04]"
+                />
+              )}
+            </div>
+            <div className="lg:col-span-5">
+              <h2 className="maloo-display maloo-balance text-[30px] sm:text-[38px] lg:text-[46px]">{main.nom}</h2>
+              {main.description && <p className="maloo-lede max-w-[440px] mt-6">{main.description}</p>}
+              <span className="maloo-link mt-9">
+                Découvrir la collection
+                <Arrow />
+              </span>
+            </div>
+          </Link>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-[22px]">
+            <CollectionCard collection={main} large className="aspect-[4/5] lg:aspect-auto lg:col-span-7 lg:min-h-[640px]" />
+            <div className="lg:col-span-5 flex flex-col gap-5 lg:gap-[22px]">
+              {side.map((col) => (
+                <CollectionCard key={col.id} collection={col} className="aspect-[10/7] lg:aspect-auto lg:flex-1 lg:min-h-[300px]" />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  )
 }
 
 export default function Home() {
@@ -122,6 +243,7 @@ export default function Home() {
   const { content, loaded: contentLoaded } = useHomeContent()
   const { page: homePage, loaded: pagesLoaded } = usePageContent('accueil')
   const [allCategories, setAllCategories] = useState([])
+  const [collections, setCollections] = useState([])
   const [heroBanners, setHeroBanners] = useState([])
   const [promoBanner, setPromoBanner] = useState(null)
   // idx : bannière affichée · prev : celle qu'elle recouvre pendant la transition · dir : sens (slide)
@@ -141,11 +263,15 @@ export default function Home() {
     const categoriesP = fetch(`${API}/public/categories`)
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => [])
-    Promise.all([fetchBanners('HOMEPAGE_HERO', segment), fetchBanners('SECTION_PROMO', segment), categoriesP])
-      .then(([heroes, promos, cats]) => {
+    const collectionsP = fetch(`${API}/public/collections/homepage`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => [])
+    Promise.all([fetchBanners('HOMEPAGE_HERO', segment), fetchBanners('SECTION_PROMO', segment), categoriesP, collectionsP])
+      .then(([heroes, promos, cats, cols]) => {
         setHeroBanners(heroes)
         setPromoBanner(promos[0] || null)
         setAllCategories(cats)
+        setCollections(homeCollections(cols))
       })
       .finally(() => setDataReady(true))
   }, [])
@@ -311,6 +437,9 @@ export default function Home() {
               )}
             </section>
           )}
+
+          {/* ── 1b. Collections (grille bento du back-office) ───── */}
+          {collections.length > 0 && <CollectionsSection collections={collections} />}
 
           {/* ── 2. Pièces choisies ──────────────────────────────── */}
           {featured.length > 0 && (

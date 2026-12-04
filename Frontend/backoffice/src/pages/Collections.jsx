@@ -13,12 +13,6 @@ const statusOptions = [
   { value: 'expired', label: '🔴 Expirée' },
 ]
 
-const typeOptions = [
-  { value: 'all', label: 'Type: Tous' },
-  { value: 'Manuel', label: 'Manuel' },
-  { value: 'Automatique', label: 'Automatique' },
-]
-
 const visibilityOptions = [
   { value: 'all', label: 'Visibilité: Toutes' },
   { value: 'homepage', label: 'Homepage' },
@@ -97,9 +91,6 @@ function CollectionCard({ col, onToggleFeatured, onDelete }) {
               <span className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
               Menu ★
             </span>
-          )}
-          {col.type === 'auto' && (
-            <span className="px-2 py-1 bg-blue-500 text-white text-[10px] font-black font-badge uppercase tracking-wider rounded">Automatique</span>
           )}
         </div>
 
@@ -219,7 +210,6 @@ export default function Collections() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('all')
-  const [filterType, setFilterType] = useState('all')
   const [filterVisibility, setFilterVisibility] = useState('all')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
@@ -234,7 +224,6 @@ export default function Collections() {
   const filtered = collections.filter((c) => {
     if (search && !c.nom.toLowerCase().includes(search.toLowerCase())) return false
     if (filterStatus !== 'all' && c.statut !== filterStatus) return false
-    if (filterType !== 'all' && c.type !== filterType) return false
     if (filterVisibility !== 'all') {
       if (filterVisibility === 'homepage' && !c.visHomepage) return false
       if (filterVisibility === 'menu' && !c.visMenu) return false
@@ -285,7 +274,6 @@ export default function Collections() {
   const handleReset = () => {
     setSearch('')
     setFilterStatus('all')
-    setFilterType('all')
     setFilterVisibility('all')
   }
 
@@ -321,7 +309,6 @@ export default function Collections() {
           </div>
 
           <CustomSelect value={filterStatus} onChange={setFilterStatus} options={statusOptions} size="sm" />
-          <CustomSelect value={filterType} onChange={setFilterType} options={typeOptions} size="sm" />
           <CustomSelect value={filterVisibility} onChange={setFilterVisibility} options={visibilityOptions} size="sm" />
 
           {/* Période button */}

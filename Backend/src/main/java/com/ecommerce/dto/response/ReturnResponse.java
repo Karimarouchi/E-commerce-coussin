@@ -24,6 +24,11 @@ public class ReturnResponse {
     private String photo1;
     private String photo2;
     private String status;
+    private String refundMethod;
+    private String refundMethodLabel;
+    private Double refundAmount;
+    private String refundReference;
+    private LocalDateTime refundedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
